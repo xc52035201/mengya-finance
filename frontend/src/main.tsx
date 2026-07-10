@@ -1,36 +1,32 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import "./App.css";
 
-// Global error handler for debugging black screen
-window.addEventListener("error", (e) => {
-  const err = e.error || e;
-  const msg = `[FE-ERROR] ${err.message || err}\n${err.stack || ""}`.slice(0, 500);
-  fetch("/api/ai/analyze", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: "LOG:" + msg }),
-  }).catch(() => {});
-  // Also log to a visible element
-  const div = document.createElement("pre");
-  div.style.cssText = "position:fixed;bottom:0;left:0;right:0;z-index:99999;background:red;color:white;padding:12px;font-size:12px;white-space:pre-wrap;word-break:break-all";
-  div.textContent = msg;
-  document.body.appendChild(div);
-});
+// Vite define 注入的全局变量
+declare const __API_BASE__: string;
 
-// ===== PWA: 注册 Service Worker =====
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  });
+// Cloudflare Pages 部署时，API 请求自动加上 Railway 地址
+if (typeof __API_BASE__ !== "undefined" && __API_BASE__) {
+  const origFetch = window.fetch.bind(window);
+  window.fetch = function (input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    if (typeof input === "string" && input.startsWith("/api/")) {
+      input = __API_BASE__ + input;
+    } else if (input instanceof Request && input.url.startsWith("/api/")) {
+      // 如果是 Request 对象，创建一个新的
+      const req = input.clone();
+      Object.defineProperty(req, "url", { value: __API_BASE__ + req.url });
+      return origFetch(req, init);
+    }
+    return origFetch(input, init);
+  } as typeof fetch;
 }
 
-ReactDOM.createRoot(document.getElementById("app")!).render(
-  <React.StrictMode>
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
     <BrowserRouter>
       <App />
     </BrowserRouter>
-  </React.StrictMode>
+  </StrictMode>
 );
