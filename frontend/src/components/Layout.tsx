@@ -42,7 +42,7 @@ const BOTTOM_NAV_LINKS = [
   { to: "/", label: "首页", icon: "📊" },
   { to: "/reviews", label: "复盘", icon: "📝" },
   { to: "/analytics", label: "分析", icon: "📈" },
-  { to: "/ai/guide", label: "指南", icon: "🎯" },
+  { to: "/watchlist", label: "自选股", icon: "⭐" },
   { to: "/trades", label: "交易", icon: "💹" },
   { to: "/opinion/bilibili", label: "观点", icon: "📺" },
 ];
@@ -129,6 +129,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           >
             <span className="nav-icon">📈</span>
             分析
+          </NavLink>
+
+          {/* 自选股 */}
+          <NavLink
+            to="/watchlist"
+            className={({ isActive }) => (isActive ? "active" : "")}
+          >
+            <span className="nav-icon">⭐</span>
+            自选股
           </NavLink>
 
           {/* 可展开导航组 */}

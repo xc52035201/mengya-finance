@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from contextlib import asynccontextmanager
 import os
 
-from models import init_db, get_db, Review, Trade, review_to_dict, trade_to_dict, find_duplicate_trade
+from models import init_db, get_db, Review, Trade, StockWatch, review_to_dict, trade_to_dict, find_duplicate_trade
 from ai_service import analyze as ai_analyze_service, stream_analyze, review_summary
 import ai_service as ai_service_module
 from analytics import get_stats, get_stock_detail, get_monthly_pnl
@@ -306,6 +306,61 @@ def stock_analysis(stock_code: str, period: str = "3mo"):
 def stock_price_history(stock_code: str, period: str = "6mo"):
     """获取个股历史价格（用于前端图表）"""
     return {"data": get_stock_price_history(stock_code, period)}
+
+
+# =========================================
+#  自选股
+# =========================================
+class WatchImport(BaseModel):
+    stocks: list[dict]  # [{code, name}, ...]
+
+
+@app.get("/api/watchlist")
+def list_watchlist(db: Session = Depends(get_db)):
+    stocks = db.query(StockWatch).order_by(StockWatch.added_at.desc()).all()
+    return {"data": [{"id": s.id, "stock_code": s.stock_code, "stock_name": s.stock_name,
+                      "note": s.note, "added_at": s.added_at.isoformat()} for s in stocks]}
+
+
+@app.post("/api/watchlist/import")
+def import_watchlist(data: WatchImport, db: Session = Depends(get_db)):
+    imported = skipped = 0
+    for item in data.stocks:
+        code = item.get("code", "").strip()
+        name = item.get("name", "").strip()
+        if not code:
+            continue
+        exist = db.query(StockWatch).filter(StockWatch.stock_code == code).first()
+        if exist:
+            skipped += 1
+            continue
+        db.add(StockWatch(stock_code=code, stock_name=name or code))
+        imported += 1
+    db.commit()
+    return {"ok": True, "imported": imported, "skipped": skipped}
+
+
+@app.delete("/api/watchlist/{watch_id}")
+def delete_watch(watch_id: int, db: Session = Depends(get_db)):
+    item = db.query(StockWatch).filter(StockWatch.id == watch_id).first()
+    if not item:
+        raise HTTPException(404, "自选股不存在")
+    db.delete(item)
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/api/watchlist/batch-analysis")
+def batch_analysis(db: Session = Depends(get_db)):
+    """获取所有自选股的批量技术分析"""
+    stocks = db.query(StockWatch).all()
+    from stock_analysis import get_technical_analysis
+    results = []
+    for s in stocks:
+        analysis = get_technical_analysis(s.stock_code, period="3mo")
+        if analysis.get("available"):
+            results.append(analysis)
+    return {"data": results}
 
 
 # =========================================

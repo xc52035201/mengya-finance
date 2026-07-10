@@ -23,7 +23,7 @@ if (typeof __API_BASE__ !== "undefined" && __API_BASE__) {
   } as typeof fetch;
 }
 
-createRoot(document.getElementById("root")!).render(
+createRoot(document.getElementById("app")!).render(
   <StrictMode>
     <BrowserRouter>
       <App />

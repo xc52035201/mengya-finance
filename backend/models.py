@@ -41,6 +41,17 @@ class Trade(Base):
     created_at = Column(DateTime, default=datetime.now)
 
 
+class StockWatch(Base):
+    """自选股"""
+    __tablename__ = "stock_watch"
+
+    id = Column(Integer, primary_key=True, index=True)
+    stock_code = Column(String(20), nullable=False, unique=True)
+    stock_name = Column(String(50), nullable=False)
+    note = Column(String(200), default="")
+    added_at = Column(DateTime, default=datetime.now)
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
 
