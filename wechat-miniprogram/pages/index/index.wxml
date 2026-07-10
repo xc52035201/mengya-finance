@@ -1,0 +1,89 @@
+<!-- pages/index/index.wxml -->
+<view class="page">
+  <!-- 顶部大盘行情 -->
+  <view class="market-section">
+    <view class="section-header">
+      <text class="section-title">📈 大盘行情</text>
+      <text class="refresh-btn" bindtap="onRefresh">刷新</text>
+    </view>
+
+    <view class="market-carousel">
+      <view class="index-card" wx:for="{{marketData}}" wx:key="code" wx:for-item="idx">
+        <view class="index-name">{{idx.name}}</view>
+        <view class="index-price" wx:if="{{idx.price}}">
+          <text class="index-value">{{idx.price}}</text>
+          <text class="index-change" style="color:{{getColor(idx.changePct)}};">
+            {{idx.change}} {{idx.changePct}}
+          </text>
+        </view>
+        <view class="index-placeholder" wx:else>
+          <text wx:if="{{marketLoading}}">加载中...</text>
+          <text wx:else>休市中</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 统计概览 -->
+  <view class="stats-section">
+    <view class="section-header">
+      <text class="section-title">📊 数据概览</text>
+    </view>
+
+    <view class="stats-grid" wx:if="{{statsOverview && !statsLoading}}">
+      <view class="stat-card">
+        <text class="stat-label">总交易</text>
+        <text class="stat-value">{{statsOverview.total_trades || 0}}</text>
+      </view>
+      <view class="stat-card">
+        <text class="stat-label">操作股票</text>
+        <text class="stat-value">{{statsOverview.stocks_count || 0}}</text>
+      </view>
+      <view class="stat-card">
+        <text class="stat-label">已实现盈亏</text>
+        <text class="stat-value" style="color:{{statsOverview.total_realized_pnl > 0 ? '#e74c3c' : '#2ecc71'}};">
+          {{statsOverview.total_realized_pnl > 0 ? '+' : ''}}{{statsOverview.total_realized_pnl || 0}}
+        </text>
+      </view>
+      <view class="stat-card">
+        <text class="stat-label">浮动盈亏</text>
+        <text class="stat-value" style="color:{{statsOverview.total_floating_pnl > 0 ? '#e74c3c' : '#2ecc71'}};">
+          {{statsOverview.total_floating_pnl > 0 ? '+' : ''}}{{statsOverview.total_floating_pnl || 0}}
+        </text>
+      </view>
+    </view>
+    <view class="loading-placeholder" wx:else>
+      <text wx:if="{{statsLoading}}">数据加载中...</text>
+      <text wx:else>暂无交易数据，请先导入交割单</text>
+    </view>
+  </view>
+
+  <!-- 今日操作（有数据时展示） -->
+  <view class="today-section" wx:if="{{statsToday && statsToday.has_data}}">
+    <view class="section-header">
+      <text class="section-title">📋 今日操作</text>
+      <text class="refresh-btn" bindtap="onViewTodayOps">查看详情</text>
+    </view>
+    <view class="today-summary">
+      <text>共 {{statsToday.total_ops}} 笔操作</text>
+    </view>
+  </view>
+
+  <!-- 快速入口 -->
+  <view class="quick-entry-section">
+    <view class="section-header">
+      <text class="section-title">⚡ 快速操作</text>
+    </view>
+    <view class="entry-grid">
+      <view class="entry-item" wx:for="{{quickEntries}}" wx:key="name" bindtap="onEntryTap" data-url="{{item.url}}">
+        <text class="entry-icon">{{item.icon}}</text>
+        <text class="entry-name">{{item.name}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部 -->
+  <view class="footer">
+    <text>萌芽理财 · 记录真实A股交易</text>
+  </view>
+</view>

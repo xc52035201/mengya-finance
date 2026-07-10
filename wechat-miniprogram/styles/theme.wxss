@@ -1,0 +1,15 @@
+/** theme.wxss - 暗色主题变量和通用样式 */
+/* 颜色变量 */
+--bg-primary: #0a0e17;
+--bg-secondary: #131a2b;
+--bg-card: #1a2335;
+--text-primary: #e8eaed;
+--text-secondary: #9aa0a6;
+--text-muted: #5f6368;
+--color-primary: #4d9eff;
+--color-red: #e74c3c;
+--color-green: #2ecc71;
+--color-yellow: #f1c40f;
+--color-orange: #e67e22;
+--border-color: #2a3346;
+--shadow: 0 2px 8px rgba(0, 0, 0, 0.3);

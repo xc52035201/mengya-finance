@@ -1,0 +1,89 @@
+<!-- pages/analytics/analytics.wxml -->
+<wxs module="u" src="../../utils/util.wxs"/>
+<view class="page">
+  <!-- 统计摘要 -->
+  <view class="summary-bar">
+    <view class="summary-item">
+      <text class="summary-label">累计盈亏</text>
+      <text class="summary-value" style="color:{{summary.totalProfit >= 0 ? '#e74c3c' : '#2ecc71'}};">
+        {{u.formatMoney(summary.totalProfit)}}
+      </text>
+    </view>
+    <view class="summary-item">
+      <text class="summary-label">盈利</text>
+      <text class="summary-value" style="color:#e74c3c;">{{summary.winCount}}</text>
+    </view>
+    <view class="summary-item">
+      <text class="summary-label">亏损</text>
+      <text class="summary-value" style="color:#2ecc71;">{{summary.loseCount}}</text>
+    </view>
+    <view class="summary-item">
+      <text class="summary-label">胜率</text>
+      <text class="summary-value" style="color:#4d9eff;">{{summary.winRate}}%</text>
+    </view>
+  </view>
+
+  <!-- 筛选栏 -->
+  <view class="filter-bar">
+    <view class="filter-group">
+      <text
+        class="filter-tag {{dateRange === item.value ? 'active' : ''}}"
+        wx:for="{{dateOptions}}"
+        wx:key="value"
+        data-value="{{item.value}}"
+        bindtap="onDateChange"
+      >{{item.label}}</text>
+    </view>
+    <view class="filter-group">
+      <text
+        class="filter-tag {{sortBy === item.value ? 'active' : ''}}"
+        wx:for="{{sortOptions}}"
+        wx:key="value"
+        data-value="{{item.value}}"
+        bindtap="onSortChange"
+      >
+        {{item.label}}
+        <text wx:if="{{sortBy === item.value}}">{{sortOrder === 'desc' ? ' ▼' : ' ▲'}}</text>
+      </text>
+    </view>
+  </view>
+
+  <!-- 排名表格 -->
+  <view class="rank-table" wx:if="{{rankList.length > 0}}">
+    <view class="table-header">
+      <text class="col-rank">#</text>
+      <text class="col-name">股票</text>
+      <text class="col-profit">盈亏</text>
+      <text class="col-rate">比例</text>
+      <text class="col-times">次数</text>
+    </view>
+    <view
+      class="table-row"
+      wx:for="{{rankList}}"
+      wx:key="index"
+      bindtap="onStockTap"
+      data-code="{{item.stock_code || item.code}}"
+      data-name="{{item.stock_name || item.name}}"
+    >
+      <text class="col-rank">{{index + 1}}</text>
+      <view class="col-name">
+        <text class="stock-name">{{item.stock_name || item.name || '--'}}</text>
+        <text class="stock-code">{{item.stock_code || item.code || ''}}</text>
+      </view>
+      <text class="col-profit" style="color:{{(item.total_profit || item.profit || 0) >= 0 ? '#e74c3c' : '#2ecc71'}};">
+        {{u.formatMoney(item.total_profit || item.profit || 0)}}
+      </text>
+      <text class="col-rate" style="color:{{(item.profit_rate || 0) >= 0 ? '#e74c3c' : '#2ecc71'}};">
+        {{item.profit_rate ? (item.profit_rate > 0 ? '+' : '') + item.profit_rate.toFixed(2) + '%' : '--'}}
+      </text>
+      <text class="col-times">{{item.trade_count || item.times || 0}}</text>
+    </view>
+  </view>
+
+  <view class="empty-state" wx:elif="{{!loading}}">
+    <text class="empty-icon">📊</text>
+    <text class="empty-text">暂无排名数据</text>
+  </view>
+
+  <view class="loading-more" wx:if="{{loading}}">加载中...</view>
+</view>

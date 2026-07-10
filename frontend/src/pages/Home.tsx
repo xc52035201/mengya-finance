@@ -1,0 +1,231 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+
+interface MarketItem {
+  code: string; name: string; price: string;
+  change: string; changePct: string;
+  high: string; low: string;
+}
+
+interface Stats {
+  reviews: number;
+  trades: number;
+  stocks: number;
+}
+
+interface ReviewItem {
+  id: number; title: string; content: string; trade_date: string; mood: string;
+}
+
+interface PerfData {
+  total_realized_pnl: number;
+  total_floating_pnl: number;
+  buy_count: number;
+  sell_count: number;
+  total_trades: number;
+}
+
+type LoadState = "loading" | "loaded" | "error";
+
+export default function Home() {
+  const navigate = useNavigate();
+  const [stats, setStats] = useState<Stats>({ reviews: 0, trades: 0, stocks: 0 });
+  const [perf, setPerf] = useState<PerfData | null>(null);
+  const [market, setMarket] = useState<MarketItem[]>([]);
+  const [latestReview, setLatestReview] = useState<ReviewItem | null>(null);
+  const [loadState, setLoadState] = useState<LoadState>("loading");
+  const [marketState, setMarketState] = useState<LoadState>("loading");
+  const [quote, setQuote] = useState("");
+
+  useEffect(() => {
+    setLoadState("loading");
+    setMarketState("loading");
+    Promise.all([
+      fetch("/api/reviews?page=1&page_size=1").then(r => r.json()),
+      fetch("/api/trades?page=1&page_size=1").then(r => r.json()),
+      fetch("/api/stats").then(r => r.json()).catch(() => null),
+      fetch("/api/market").then(r => r.json()).catch(() => ({ data: [] })),
+      fetch("/api/quote/random").then(r => r.json()).catch(() => ({})),
+    ]).then(([reviews, trades, analytics, mkt, q]) => {
+      setStats({
+        reviews: reviews.total || 0,
+        trades: trades.total || 0,
+        stocks: analytics?.stock_performance?.length || 0,
+      });
+      setPerf({
+        total_realized_pnl: analytics?.overview?.total_realized_pnl ?? 0,
+        total_floating_pnl: analytics?.overview?.total_floating_pnl ?? 0,
+        buy_count: analytics?.overview?.buy_count ?? 0,
+        sell_count: analytics?.overview?.sell_count ?? 0,
+        total_trades: analytics?.overview?.total_trades ?? 0,
+      });
+      // Latest review snippet
+      if (reviews.data?.length > 0) {
+        setLatestReview(reviews.data[0]);
+      }
+      setMarket(mkt?.data || []);
+      if (q?.quote) setQuote(q.quote);
+      setLoadState("loaded");
+      setMarketState(mkt?.data?.length > 0 ? "loaded" : "error");
+    }).catch(() => {
+      setLoadState("error");
+      setMarketState("error");
+    });
+  }, []);
+
+  const getColor = (pct: string | number) => {
+    if (typeof pct === "number") return pct > 0 ? "up" : pct < 0 ? "down" : "flat";
+    if (pct.startsWith("+")) return "up";
+    if (pct.startsWith("-")) return "down";
+    return "flat";
+  };
+
+  const totalPnl = (perf?.total_realized_pnl ?? 0) + (perf?.total_floating_pnl ?? 0);
+
+  return (
+    <div className="home">
+      {/* ========== 品牌 Hero ========== */}
+      <div className="home-hero">
+        <div className="hero-brand">
+          <div className="hero-logo">🌱</div>
+          <div>
+            <h1 className="hero-title">萌芽理财</h1>
+            <p className="hero-subtitle">一个真实交易者的每日投资记录</p>
+          </div>
+        </div>
+        <p className="hero-desc">
+          每天复盘买卖点、分析板块轮动、用 AI 总结交易纪律。<br />
+          不荐股，只展示真实的自己。
+        </p>
+        <div className="hero-cta">
+          <a href="https://weibo.com/u/7225681983" target="_blank" rel="noreferrer" className="cta-weibo">
+            📱 关注微博 <strong>@萌芽理财</strong>
+            <span className="cta-hint">每日接收投研早报 →</span>
+          </a>
+        </div>
+        {quote && <div className="hero-quote">💬 {quote}</div>}
+      </div>
+
+      {/* ========== 大盘行情 ========== */}
+      <div className="section-header">
+        <span className="section-title">📊 大盘行情</span>
+      </div>
+      <div className="market-dashboard">
+        {marketState === "loading" ? (
+          [1, 2, 3, 4].map(i => (
+            <div key={i} className="mkt-card loading">
+              <div className="mkt-name">加载中...</div>
+              <div className="mkt-price">--</div>
+            </div>
+          ))
+        ) : marketState === "error" || market.length === 0 ? (
+          <>
+            <div className="mkt-card"><div className="mkt-name">上证指数</div><div className="mkt-price mkt-flat">休市中</div></div>
+            <div className="mkt-card"><div className="mkt-name">深证成指</div><div className="mkt-price mkt-flat">休市中</div></div>
+            <div className="mkt-card"><div className="mkt-name">创业板指</div><div className="mkt-price mkt-flat">休市中</div></div>
+            <div className="mkt-card"><div className="mkt-name">科创50</div><div className="mkt-price mkt-flat">休市中</div></div>
+          </>
+        ) : (
+          market.map((idx) => {
+            const color = getColor(idx.changePct);
+            return (
+              <div key={idx.code} className="mkt-card">
+                <div className="mkt-name">{idx.name}</div>
+                <div className={`mkt-price mkt-${color}`}>{idx.price}</div>
+                <div className={`mkt-change mkt-${color}`}>
+                  {idx.change} {idx.changePct}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* ========== 个人战绩 ========== */}
+      {loadState === "loaded" && (
+        <div className="home-performance">
+          <div className="section-header">
+            <span className="section-title">🏆 个人战绩</span>
+          </div>
+          <div className="perf-grid">
+            <div className="perf-card perf-card-main" onClick={() => navigate("/analytics")}>
+              <div className="perf-label">总盈亏</div>
+              <div className={`perf-value ${totalPnl >= 0 ? "up" : "down"}`}>
+                {totalPnl >= 0 ? "+" : ""}¥{Math.abs(totalPnl).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+              </div>
+              <div className="perf-sub">
+                已实现: ¥{perf.total_realized_pnl.toLocaleString()} · 浮动: ¥{Math.abs(perf.total_floating_pnl).toLocaleString()}
+              </div>
+            </div>
+            <div className="perf-card" onClick={() => navigate("/trades")}>
+              <div className="perf-label">交易次数</div>
+              <div className="perf-value">{perf.total_trades}</div>
+              <div className="perf-sub">{perf.buy_count}次买入 / {perf.sell_count}次卖出</div>
+            </div>
+            <div className="perf-card" onClick={() => navigate("/analytics")}>
+              <div className="perf-label">操作股票</div>
+              <div className="perf-value">{stats.stocks}</div>
+              <div className="perf-sub">只不同股票</div>
+            </div>
+            <div className="perf-card" onClick={() => navigate("/reviews")}>
+              <div className="perf-label">复盘记录</div>
+              <div className="perf-value">{stats.reviews}</div>
+              <div className="perf-sub">篇交易复盘</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========== 最新复盘 ========== */}
+      {latestReview && (
+        <div className="home-review-preview" onClick={() => navigate("/reviews")}>
+          <div className="section-header">
+            <span className="section-title">📝 最新复盘</span>
+            <span className="section-more">查看全部 →</span>
+          </div>
+          <div className="review-card">
+            <div className="review-card-header">
+              <span className="review-card-title">{latestReview.title}</span>
+              <span className="review-card-date">{latestReview.trade_date}</span>
+            </div>
+            <div className="review-card-body">
+              {latestReview.content.slice(0, 200)}
+              {latestReview.content.length > 200 ? "..." : ""}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========== 快捷入口 ========== */}
+      <div className="section-header">
+        <span className="section-title">🚀 快捷入口</span>
+      </div>
+      <div className="quick-grid">
+        <div className="quick-card" onClick={() => navigate("/reviews")}>
+          <div className="quick-icon">📝</div>
+          <div className="quick-label">写复盘</div>
+        </div>
+        <div className="quick-card" onClick={() => navigate("/ai/review-analysis")}>
+          <div className="quick-icon">🤖</div>
+          <div className="quick-label">AI 分析</div>
+        </div>
+        <div className="quick-card" onClick={() => navigate("/trades")}>
+          <div className="quick-icon">💹</div>
+          <div className="quick-label">导入交割单</div>
+        </div>
+        <div className="quick-card" onClick={() => navigate("/analytics")}>
+          <div className="quick-icon">📈</div>
+          <div className="quick-label">看数据</div>
+        </div>
+        <div className="quick-card" onClick={() => navigate("/review/daily")}>
+          <div className="quick-icon">📋</div>
+          <div className="quick-label">今日复盘</div>
+        </div>
+        <div className="quick-card" onClick={() => navigate("/ai/guide")}>
+          <div className="quick-icon">🎯</div>
+          <div className="quick-label">操作指南</div>
+        </div>
+      </div>
+    </div>
+  );
+}

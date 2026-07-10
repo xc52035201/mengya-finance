@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Environment
+.env
+
+# Node
+frontend/node_modules/
+# Keep dist/ committed for Railway deployment (pre-built frontend)
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+*.err.txt
+*.out.txt
+
+# Android build
+android-app/build/
+android-app/.gradle/
+android-app/local.properties
+
+# WeChat miniprogram
+wechat-miniprogram/node_modules/
+
+# Database - we don't sync the actual DB
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Old scripts
+scripts.old/

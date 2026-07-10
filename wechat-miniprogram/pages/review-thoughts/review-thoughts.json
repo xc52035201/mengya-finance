@@ -1,0 +1,6 @@
+{
+  "usingComponents": {},
+  "navigationBarTitleText": "今日心得",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark"
+}

@@ -1,0 +1,69 @@
+<!-- pages/ai/ai.wxml -->
+<view class="page">
+  <!-- Tab 切换 -->
+  <view class="tab-bar">
+    <view
+      class="tab-item {{currentTab === index ? 'active' : ''}}"
+      wx:for="{{tabs}}"
+      wx:key="id"
+      data-index="{{index}}"
+      bindtap="onTabChange"
+    >
+      <text class="tab-icon">{{item.icon}}</text>
+      <text class="tab-name">{{item.name}}</text>
+    </view>
+  </view>
+
+  <!-- 输入区域 -->
+  <view class="input-section">
+    <textarea
+      class="ai-input"
+      placeholder="{{inputPlaceholder}}"
+      value="{{inputContent}}"
+      bindinput="onInputChange"
+      maxlength="5000"
+    ></textarea>
+    <view class="submit-btn {{inputContent.trim() ? 'ready' : ''}}" bindtap="onSubmit">
+      <text>🤖 开始分析</text>
+    </view>
+  </view>
+
+  <!-- AI结果区域 -->
+  <view class="result-section" wx:if="{{aiResult}}">
+    <view class="section-header">
+      <text class="section-title">📝 分析结果</text>
+      <text class="copy-btn" bindtap="onCopyResult">复制</text>
+    </view>
+    <view class="result-content">
+      <text wx:if="{{aiLoading}}" class="loading-text">AI思考中，请稍候...</text>
+      <text wx:else>{{aiResult}}</text>
+    </view>
+  </view>
+
+  <!-- 历史记录 -->
+  <view class="history-section">
+    <view class="section-header">
+      <text class="section-title">📚 历史记录</text>
+    </view>
+    <view class="history-list" wx:if="{{historyList.length > 0}}">
+      <view
+        class="history-item"
+        wx:for="{{historyList}}"
+        wx:key="id"
+        bindtap="onHistoryTap"
+        data-result="{{item.result || item.analysis}}"
+        data-content="{{item.content}}"
+      >
+        <view class="history-content">{{item.content || '无内容'}}</view>
+        <view class="history-meta">
+          <text class="history-time">{{item.created_at || item.date || ''}}</text>
+          <text class="history-type">{{tabs[currentTab].name}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="empty-history" wx:elif="{{!historyLoading}}">
+      <text>暂无历史记录</text>
+    </view>
+    <view class="loading-text" wx:if="{{historyLoading}}">加载中...</view>
+  </view>
+</view>

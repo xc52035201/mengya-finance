@@ -1,0 +1,169 @@
+/** pages/analytics/analytics.wxss */
+@import '../../styles/theme.wxss';
+
+.page {
+  min-height: 100vh;
+  background: #0a0e17;
+  padding-bottom: 40rpx;
+}
+
+/* 统计摘要 */
+.summary-bar {
+  display: flex;
+  margin: 20rpx 30rpx;
+  background: #1a2335;
+  border-radius: 16rpx;
+  padding: 24rpx 16rpx;
+}
+
+.summary-item {
+  flex: 1;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.summary-label {
+  font-size: 22rpx;
+  color: #5f6368;
+}
+
+.summary-value {
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+/* 筛选栏 */
+.filter-bar {
+  margin: 0 30rpx 20rpx;
+  background: #1a2335;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+}
+
+.filter-group {
+  display: flex;
+  gap: 12rpx;
+  margin-bottom: 12rpx;
+  flex-wrap: wrap;
+}
+
+.filter-group:last-child {
+  margin-bottom: 0;
+}
+
+.filter-tag {
+  font-size: 24rpx;
+  color: #9aa0a6;
+  background: #131a2b;
+  padding: 8rpx 20rpx;
+  border-radius: 20rpx;
+  transition: all 0.3s;
+}
+
+.filter-tag.active {
+  background: rgba(77,158,255,0.2);
+  color: #4d9eff;
+  font-weight: 500;
+}
+
+/* 排名表格 */
+.rank-table {
+  margin: 0 30rpx;
+  background: #1a2335;
+  border-radius: 16rpx;
+  overflow: hidden;
+}
+
+.table-header {
+  display: flex;
+  padding: 20rpx 24rpx;
+  background: #131a2b;
+  border-bottom: 2rpx solid #2a3346;
+}
+
+.table-row {
+  display: flex;
+  padding: 24rpx;
+  border-bottom: 2rpx solid rgba(42,51,70,0.5);
+  align-items: center;
+}
+
+.table-row:last-child {
+  border-bottom: none;
+}
+
+.table-row:active {
+  background: rgba(77,158,255,0.05);
+}
+
+.col-rank {
+  width: 60rpx;
+  font-size: 24rpx;
+  color: #5f6368;
+  text-align: center;
+}
+
+.col-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.col-profit, .col-rate, .col-times {
+  width: 140rpx;
+  font-size: 26rpx;
+  text-align: right;
+}
+
+.col-times {
+  width: 80rpx;
+  color: #9aa0a6;
+}
+
+.stock-name {
+  font-size: 26rpx;
+  color: #e8eaed;
+  font-weight: 500;
+}
+
+.stock-code {
+  font-size: 20rpx;
+  color: #5f6368;
+}
+
+/* 表头文字 */
+.table-header .col-rank,
+.table-header .col-name,
+.table-header .col-profit,
+.table-header .col-rate,
+.table-header .col-times {
+  font-size: 22rpx;
+  color: #5f6368;
+  font-weight: 500;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 100rpx 0;
+}
+
+.empty-icon {
+  font-size: 80rpx;
+  margin-bottom: 20rpx;
+}
+
+.empty-text {
+  font-size: 28rpx;
+  color: #5f6368;
+}
+
+.loading-more {
+  text-align: center;
+  padding: 30rpx;
+  color: #5f6368;
+}

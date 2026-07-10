@@ -1,0 +1,284 @@
+/** pages/review-daily/review-daily.wxss */
+@import '../../styles/theme.wxss';
+
+.page {
+  min-height: 100vh;
+  background: #0a0e17;
+  padding-bottom: 40rpx;
+}
+
+/* 头部 */
+.header-section {
+  margin: 20rpx 30rpx;
+  background: #1a2335;
+  border-radius: 16rpx;
+  padding: 24rpx;
+}
+
+.date-display {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 20rpx;
+}
+
+.date-icon {
+  font-size: 32rpx;
+}
+
+.date-text {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #e8eaed;
+}
+
+.daily-stats {
+  display: flex;
+  gap: 12rpx;
+}
+
+.daily-stat {
+  flex: 1;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.stat-label {
+  font-size: 22rpx;
+  color: #5f6368;
+}
+
+.stat-value {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #e8eaed;
+}
+
+.action-bar {
+  margin: 0 30rpx 20rpx;
+}
+
+.add-btn {
+  background: linear-gradient(135deg, #4d9eff, #3b7fdd);
+  border-radius: 12rpx;
+  padding: 24rpx;
+  text-align: center;
+  color: #fff;
+  font-size: 28rpx;
+  font-weight: 500;
+}
+
+/* 操作卡片 */
+.operation-list {
+  padding: 0 30rpx;
+}
+
+.operation-card {
+  background: #1a2335;
+  border-radius: 12rpx;
+  padding: 24rpx;
+  margin-bottom: 16rpx;
+}
+
+.op-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16rpx;
+}
+
+.op-stock {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.op-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #e8eaed;
+}
+
+.op-code {
+  font-size: 22rpx;
+  color: #5f6368;
+}
+
+.op-actions {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.op-type {
+  font-size: 24rpx;
+  font-weight: 500;
+  padding: 6rpx 20rpx;
+  border-radius: 8rpx;
+}
+
+.op-type.buy {
+  color: #e74c3c;
+  background: rgba(231,76,60,0.15);
+}
+
+.op-type.sell {
+  color: #2ecc71;
+  background: rgba(46,204,113,0.15);
+}
+
+.op-delete {
+  font-size: 28rpx;
+  color: #5f6368;
+  padding: 8rpx;
+}
+
+.op-body {
+  display: flex;
+  gap: 20rpx;
+  margin-bottom: 12rpx;
+}
+
+.op-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.op-reason {
+  border-top: 2rpx solid #2a3346;
+  padding-top: 12rpx;
+}
+
+.reason-text {
+  font-size: 24rpx;
+  color: #9aa0a6;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 100rpx 0;
+}
+
+.empty-icon {
+  font-size: 80rpx;
+  margin-bottom: 20rpx;
+}
+
+.empty-text {
+  font-size: 28rpx;
+  color: #5f6368;
+  margin-bottom: 12rpx;
+}
+
+.empty-hint {
+  font-size: 24rpx;
+  color: #3a4055;
+}
+
+.loading-more {
+  text-align: center;
+  padding: 30rpx;
+  color: #5f6368;
+}
+
+/* 弹窗 */
+.modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0,0,0,0.6);
+  display: none;
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-mask.show {
+  display: flex;
+}
+
+.modal-content {
+  width: 85%;
+  max-height: 80vh;
+  background: #1a2335;
+  border-radius: 16rpx;
+  padding: 40rpx 30rpx;
+  overflow-y: auto;
+}
+
+.modal-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #e8eaed;
+  margin-bottom: 30rpx;
+  text-align: center;
+}
+
+.form-group {
+  margin-bottom: 20rpx;
+}
+
+.form-label {
+  font-size: 26rpx;
+  color: #9aa0a6;
+  display: block;
+  margin-bottom: 8rpx;
+}
+
+.form-input {
+  width: 100%;
+  height: 80rpx;
+  background: #131a2b;
+  border: 2rpx solid #2a3346;
+  border-radius: 12rpx;
+  padding: 0 20rpx;
+  font-size: 26rpx;
+  color: #e8eaed;
+  box-sizing: border-box;
+  line-height: 80rpx;
+}
+
+.form-row {
+  display: flex;
+  gap: 20rpx;
+}
+
+.flex-1 {
+  flex: 1;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 30rpx;
+}
+
+.btn-cancel, .btn-confirm {
+  flex: 1;
+  padding: 22rpx;
+  border-radius: 12rpx;
+  font-size: 28rpx;
+  text-align: center;
+}
+
+.btn-cancel {
+  background: #2a3346;
+  color: #9aa0a6;
+}
+
+.btn-confirm {
+  background: #4d9eff;
+  color: #fff;
+}
+
+.btn-confirm.disabled {
+  background: #2a3346;
+  color: #5f6368;
+}

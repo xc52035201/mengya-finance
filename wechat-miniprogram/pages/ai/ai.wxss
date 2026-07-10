@@ -1,0 +1,181 @@
+/** pages/ai/ai.wxss */
+@import '../../styles/theme.wxss';
+
+.page {
+  min-height: 100vh;
+  background: #0a0e17;
+  padding-bottom: 40rpx;
+}
+
+/* Tab Bar */
+.tab-bar {
+  display: flex;
+  background: #1a2335;
+  margin: 20rpx 30rpx;
+  border-radius: 12rpx;
+  overflow: hidden;
+}
+
+.tab-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16rpx 8rpx;
+  border-bottom: 4rpx solid transparent;
+  transition: all 0.3s;
+}
+
+.tab-item.active {
+  border-bottom-color: #4d9eff;
+  background: rgba(77,158,255,0.1);
+}
+
+.tab-icon {
+  font-size: 32rpx;
+  margin-bottom: 4rpx;
+}
+
+.tab-name {
+  font-size: 22rpx;
+  color: #9aa0a6;
+}
+
+.tab-item.active .tab-name {
+  color: #4d9eff;
+  font-weight: 600;
+}
+
+/* 输入区域 */
+.input-section {
+  margin: 0 30rpx 20rpx;
+  background: #1a2335;
+  border-radius: 16rpx;
+  padding: 24rpx;
+}
+
+.ai-input {
+  width: 100%;
+  height: 200rpx;
+  background: #131a2b;
+  border: 2rpx solid #2a3346;
+  border-radius: 12rpx;
+  padding: 20rpx;
+  font-size: 26rpx;
+  color: #e8eaed;
+  box-sizing: border-box;
+  margin-bottom: 16rpx;
+}
+
+.submit-btn {
+  background: #2a3346;
+  border-radius: 12rpx;
+  padding: 20rpx;
+  text-align: center;
+  color: #5f6368;
+  font-size: 28rpx;
+  transition: all 0.3s;
+}
+
+.submit-btn.ready {
+  background: linear-gradient(135deg, #4d9eff, #3b7fdd);
+  color: #fff;
+}
+
+/* 结果区域 */
+.result-section {
+  margin: 0 30rpx 20rpx;
+  background: #1a2335;
+  border-radius: 16rpx;
+  padding: 24rpx;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16rpx;
+}
+
+.section-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #e8eaed;
+}
+
+.copy-btn {
+  font-size: 24rpx;
+  color: #4d9eff;
+  padding: 8rpx 16rpx;
+  background: rgba(77,158,255,0.15);
+  border-radius: 8rpx;
+}
+
+.result-content {
+  background: #131a2b;
+  border-radius: 12rpx;
+  padding: 20rpx;
+  font-size: 26rpx;
+  color: #e8eaed;
+  line-height: 1.8;
+  min-height: 120rpx;
+}
+
+.loading-text {
+  color: #5f6368;
+  text-align: center;
+  display: block;
+}
+
+/* 历史记录 */
+.history-section {
+  margin: 0 30rpx;
+  background: #1a2335;
+  border-radius: 16rpx;
+  padding: 24rpx;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.history-item {
+  background: #131a2b;
+  border-radius: 12rpx;
+  padding: 20rpx;
+}
+
+.history-content {
+  font-size: 26rpx;
+  color: #e8eaed;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 12rpx;
+}
+
+.history-meta {
+  display: flex;
+  justify-content: space-between;
+}
+
+.history-time {
+  font-size: 22rpx;
+  color: #5f6368;
+}
+
+.history-type {
+  font-size: 20rpx;
+  color: #4d9eff;
+}
+
+.empty-history {
+  text-align: center;
+  padding: 40rpx;
+  color: #5f6368;
+  font-size: 26rpx;
+}

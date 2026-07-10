@@ -1,0 +1,21 @@
+{
+  "name": "萌芽理财",
+  "short_name": "萌芽理财",
+  "description": "记录真实A股交易 - 每日复盘、AI分析、板块轮动监控",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0e17",
+  "theme_color": "#0a0e17",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/api/logo",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["finance", "investment"],
+  "lang": "zh-CN",
+  "scope": "/"
+}
