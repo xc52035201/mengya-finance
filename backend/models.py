@@ -52,6 +52,25 @@ class StockWatch(Base):
     added_at = Column(DateTime, default=datetime.now)
 
 
+class StockWatchGroup(Base):
+    """自选股分组"""
+    __tablename__ = "stock_watch_groups"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(50), nullable=False)       # group name, e.g. "龙头", "观察", "长线"
+    sort_order = Column(Integer, default=0)          # display order
+    created_at = Column(DateTime, default=datetime.now)
+
+
+class StockWatchTag(Base):
+    """自选股标签（多对多：股票<->分组）"""
+    __tablename__ = "stock_watch_tags"
+
+    id = Column(Integer, primary_key=True, index=True)
+    stock_code = Column(String(20), nullable=False)   # FK to stock_watch
+    group_id = Column(Integer, nullable=False)         # FK to stock_watch_groups
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
 
@@ -105,3 +124,21 @@ def find_duplicate_trade(db, stock_code: str, trade_type: str,
         func.abs(Trade.amount - amount) < 0.01,
         Trade.trade_date == trade_date,
     ).first() is not None
+
+
+# ---- 自选股分组/标签序列化 ----
+def group_to_dict(g: StockWatchGroup) -> dict:
+    return {
+        "id": g.id,
+        "name": g.name,
+        "sort_order": g.sort_order,
+        "created_at": g.created_at.isoformat(),
+    }
+
+
+def tag_to_dict(t: StockWatchTag) -> dict:
+    return {
+        "id": t.id,
+        "stock_code": t.stock_code,
+        "group_id": t.group_id,
+    }

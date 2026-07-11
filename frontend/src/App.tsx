@@ -54,6 +54,9 @@ export default function App() {
           {/* 首页 */}
           <Route path="/" element={<Home />} />
 
+          {/* 查股票 — 第二位置 */}
+          <Route path="/watchlist" element={<Watchlist />} />
+
           {/* 复盘（原有） */}
           <Route path="/reviews" element={<Reviews />} />
 
@@ -75,9 +78,6 @@ export default function App() {
 
           {/* 分析 */}
           <Route path="/analytics" element={<Analytics />} />
-
-          {/* 自选股 */}
-          <Route path="/watchlist" element={<Watchlist />} />
 
           {/* B站观点（原有重定向到子栏目） */}
           <Route path="/up" element={<UpAnalysis />} />

@@ -7,6 +7,11 @@ interface MarketItem {
   high: string; low: string;
 }
 
+interface SectorItem {
+  code: string; name: string; price: number; changePct: number;
+  pct_180d?: number; pct_30d?: number; pct_5d?: number;
+}
+
 interface Stats {
   reviews: number;
   trades: number;
@@ -36,6 +41,10 @@ export default function Home() {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [marketState, setMarketState] = useState<LoadState>("loading");
   const [quote, setQuote] = useState("");
+  const [hotSectors, setHotSectors] = useState<SectorItem[]>([]);
+  const [decliningSectors, setDecliningSectors] = useState<SectorItem[]>([]);
+  const [recoveringSectors, setRecoveringSectors] = useState<SectorItem[]>([]);
+  const [sectorStates, setSectorStates] = useState<Record<string, LoadState>>({ hot: "loading", declining: "loading", recovering: "loading" });
 
   useEffect(() => {
     setLoadState("loading");
@@ -71,6 +80,24 @@ export default function Home() {
       setLoadState("error");
       setMarketState("error");
     });
+
+    // 板块赛道数据
+    const fetchSectors = async (key: string, url: string) => {
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        const items = data.data || data || [];
+        if (key === "hot") setHotSectors(items);
+        else if (key === "declining") setDecliningSectors(items);
+        else setRecoveringSectors(items);
+        setSectorStates(prev => ({ ...prev, [key]: "loaded" }));
+      } catch {
+        setSectorStates(prev => ({ ...prev, [key]: "error" }));
+      }
+    };
+    fetchSectors("hot", "/api/sectors/hot");
+    fetchSectors("declining", "/api/sectors/declining");
+    fetchSectors("recovering", "/api/sectors/recovering");
   }, []);
 
   const getColor = (pct: string | number) => {
@@ -139,6 +166,98 @@ export default function Home() {
             );
           })
         )}
+      </div>
+
+      {/* ========== 板块赛道分析 ========== */}
+      <div className="sector-section">
+        <div className="section-header">
+          <span className="section-title">🔥 板块赛道分析</span>
+        </div>
+
+        {/* Row 1: 热度最高 */}
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 8 }}>🔥 热度最高的行业板块</div>
+          <div className="sector-row">
+            {sectorStates.hot === "loading" ? (
+              [1,2,3,4,5].map(i => (
+                <div key={i} className="sector-card">
+                  <div className="sector-name">加载中...</div>
+                  <div className="sector-pct">--</div>
+                </div>
+              ))
+            ) : sectorStates.hot === "error" || hotSectors.length === 0 ? (
+              <span style={{ fontSize: 12, color: "var(--text-dim)" }}>暂无数据</span>
+            ) : (
+              hotSectors.slice(0, 5).map(s => (
+                <div key={s.code} className="sector-card">
+                  <div className="sector-name">{s.name}</div>
+                  <div className={`sector-pct ${s.changePct > 0 ? "up" : s.changePct < 0 ? "down" : ""}`}>
+                    {s.changePct > 0 ? "+" : ""}{s.changePct.toFixed(2)}%
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Row 2: 半年持续低迷 */}
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 8 }}>🧊 半年持续低迷板块</div>
+          <div className="sector-row">
+            {sectorStates.declining === "loading" ? (
+              [1,2,3,4,5].map(i => (
+                <div key={i} className="sector-card">
+                  <div className="sector-name">加载中...</div>
+                  <div className="sector-pct">--</div>
+                </div>
+              ))
+            ) : sectorStates.declining === "error" || decliningSectors.length === 0 ? (
+              <span style={{ fontSize: 12, color: "var(--text-dim)" }}>暂无数据</span>
+            ) : (
+              decliningSectors.slice(0, 5).map(s => {
+                const pct = s.pct_180d ?? 0;
+                return (
+                  <div key={s.code} className="sector-card">
+                    <div className="sector-name">{s.name}</div>
+                    <div className={`sector-pct ${pct > 0 ? "up" : pct < 0 ? "down" : ""}`}>
+                      {pct > 0 ? "+" : ""}{pct.toFixed(2)}%
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Row 3: 企稳回升 */}
+        <div style={{ marginBottom: 0 }}>
+          <div style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 8 }}>🌱 企稳回升板块赛道</div>
+          <div className="sector-row">
+            {sectorStates.recovering === "loading" ? (
+              [1,2,3,4,5].map(i => (
+                <div key={i} className="sector-card">
+                  <div className="sector-name">加载中...</div>
+                  <div className="sector-pct">--</div>
+                </div>
+              ))
+            ) : sectorStates.recovering === "error" || recoveringSectors.length === 0 ? (
+              <span style={{ fontSize: 12, color: "var(--text-dim)" }}>暂无数据</span>
+            ) : (
+              recoveringSectors.slice(0, 5).map(s => {
+                const pct = s.pct_30d ?? 0;
+                return (
+                  <div key={s.code} className="sector-card">
+                    <div className="sector-name">{s.name}</div>
+                    <div className={`sector-pct ${pct > 0 ? "up" : pct < 0 ? "down" : ""}`}>
+                      {pct > 0 ? "+" : ""}{pct.toFixed(2)}%
+                    </div>
+                    <span className="sector-pct-tag recovering">企稳中</span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
       </div>
 
       {/* ========== 个人战绩 ========== */}

@@ -5,7 +5,21 @@
 import yfinance as yf
 import pandas as pd
 import ta
+import time
 from datetime import datetime, timedelta
+
+# 简单内存缓存（5分钟过期）
+_cache = {}
+_CACHE_TTL = 300  # 5秒
+
+def _cache_get(key: str):
+    entry = _cache.get(key)
+    if entry and time.time() - entry["ts"] < _CACHE_TTL:
+        return entry["data"]
+    return None
+
+def _cache_set(key: str, data):
+    _cache[key] = {"data": data, "ts": time.time()}
 
 def _a2y(code: str) -> str:
     """A股代码转 Yahoo Finance 格式"""
@@ -18,6 +32,11 @@ def _a2y(code: str) -> str:
 
 def get_technical_analysis(stock_code: str, period: str = "3mo") -> dict:
     """获取技术面分析指标"""
+    cache_key = f"tech_{stock_code}_{period}"
+    cached = _cache_get(cache_key)
+    if cached:
+        return cached
+
     symbol = _a2y(stock_code)
     try:
         ticker = yf.Ticker(symbol)
@@ -104,6 +123,7 @@ def get_technical_analysis(stock_code: str, period: str = "3mo") -> dict:
         analysis["name"] = info.get("longName") or info.get("shortName") or stock_code
         analysis["sector"] = info.get("sector", "")
 
+        _cache_set(cache_key, analysis)
         return analysis
 
     except Exception as e:
@@ -131,3 +151,42 @@ def get_stock_price_history(stock_code: str, period: str = "6mo") -> list:
         return records
     except Exception:
         return []
+
+
+def get_stock_overview(stock_code: str) -> dict:
+    """获取股票现价、赛道、多周期涨跌幅（缓存友好）"""
+    cache_key = f"overview_{stock_code}"
+    cached = _cache_get(cache_key)
+    if cached:
+        return cached
+
+    symbol = _a2y(stock_code)
+    result = {"stock_code": stock_code, "price": None, "sector": "",
+              "pct_5d": None, "pct_30d": None, "pct_180d": None, "pct_1d": None}
+    try:
+        ticker = yf.Ticker(symbol)
+        info = ticker.info
+        result["sector"] = info.get("sector", "")
+        result["name"] = info.get("longName") or info.get("shortName") or stock_code
+    except Exception:
+        pass
+    try:
+        hist = ticker.history(period="6mo", interval="1d")
+        if not hist.empty:
+            close = hist["Close"]
+            current = float(close.iloc[-1])
+            result["price"] = round(current, 2)
+            def calc_pct(days: int):
+                if len(close) >= days + 1:
+                    return round((current - float(close.iloc[-(days + 1)])) / float(close.iloc[-(days + 1)]) * 100, 2)
+                if len(close) >= 2:
+                    return round((current - float(close.iloc[0])) / float(close.iloc[0]) * 100, 2)
+                return None
+            result["pct_1d"] = calc_pct(1)
+            result["pct_5d"] = calc_pct(5)
+            result["pct_30d"] = calc_pct(30)
+            result["pct_180d"] = calc_pct(180)
+    except Exception:
+        pass
+    _cache_set(cache_key, result)
+    return result

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from contextlib import asynccontextmanager
 import os
 
-from models import init_db, get_db, Review, Trade, StockWatch, review_to_dict, trade_to_dict, find_duplicate_trade
+from models import init_db, get_db, Review, Trade, StockWatch, StockWatchGroup, StockWatchTag, review_to_dict, trade_to_dict, find_duplicate_trade, group_to_dict, tag_to_dict
 from ai_service import analyze as ai_analyze_service, stream_analyze, review_summary
 import ai_service as ai_service_module
 from analytics import get_stats, get_stock_detail, get_monthly_pnl
@@ -21,6 +21,7 @@ from up_analyzer import run_pipeline, get_latest_analysis, analyze_videos
 from quotes import get_random_quote
 from opinion_service import analyze_opinion, compare_opinions
 from stock_analysis import get_technical_analysis, get_stock_price_history
+from sector_data import get_hot_sectors, get_declining_sectors, get_recovering_sectors
 
 
 # =========================================
@@ -302,6 +303,175 @@ def stock_analysis(stock_code: str, period: str = "3mo"):
     return result
 
 
+# =========================================
+#  AI 个股综合分析
+# =========================================
+@app.post("/api/ai/stock/{stock_code}")
+def ai_stock_analysis(stock_code: str, db: Session = Depends(get_db)):
+    """AI 综合分析个股：技术面 + 全网搜索"""
+    if not hasattr(ai_service_module, 'client') or not ai_service_module.client:
+        return {"result": "⚠️ AI 未配置（DEEPSEEK_API_KEY）"}
+
+    from market_data import fetch_stock_prices
+    tech = get_technical_analysis(stock_code, period="3mo")
+    prices = fetch_stock_prices([stock_code])
+    tc = f"sh{stock_code}" if stock_code.startswith(("6", "9")) else f"sz{stock_code}"
+    quote = prices.get(tc, {})
+
+    search_results = []
+    try:
+        results = ai_service_module.web_search(f"{stock_code} {tech.get('name','')} 股票 最新消息", max_results=3)
+        seen = set()
+        for r in results:
+            t = r.get("title", "")
+            if t and t not in seen:
+                search_results.append(r)
+                seen.add(t)
+    except Exception:
+        pass
+
+    z = lambda v, d="-": f"¥{v:.2f}" if v is not None else d
+    ind = tech.get("indicators", {}) if tech.get("available") else {}
+
+    tech_s = "## 📊 技术面\n"
+    if ind:
+        ma = ind.get("moving_averages", {})
+        rsi = ind.get("rsi", {})
+        macd = ind.get("macd", {})
+        bb = ind.get("bollinger", {})
+        perf = ind.get("performance", {})
+        sr = ind.get("support_resistance", {})
+        tech_s += f"- 现价{z(ma.get('current'))}  MA5:{z(ma.get('ma5'))} MA10:{z(ma.get('ma10'))} MA20:{z(ma.get('ma20'))}\n"
+        tech_s += f"- RSI:{rsi.get('value','-')} ({rsi.get('signal','-')})  MACD:{macd.get('direction','-')}\n"
+        tech_s += f"- 布林带:{bb.get('position','-')}  支撑:{z(sr.get('support'))}  阻力:{z(sr.get('resistance'))}\n"
+        if perf: tech_s += f"- 今日:{perf.get('pct_1d','-')}%  5日:{perf.get('pct_5d','-')}%\n"
+    else:
+        tech_s += "- 暂无数据\n"
+
+    news_s = "## 🔍 全网消息\n"
+    for r in search_results[:3]:
+        news_s += f"- {r.get('title','')}\n  {r.get('snippet','')[:100]}\n"
+
+    quote_s = "## 💹 行情\n"
+    if quote:
+        quote_s += f"- 现价:{z(quote.get('price'))}  涨跌:{quote.get('change','-')}({quote.get('changePct','-')}%)\n"
+
+    prompt = f"""你是一位资深A股分析师。请对以下股票做简要分析：
+
+【{stock_code} {tech.get('name',stock_code)}】
+
+{quote_s}{tech_s}{news_s}
+
+## 分析要求
+请从以下5个方面分析（每点1-2句话）：
+1. **技术面**：结合RSI/MACD/均线判断短期趋势
+2. **消息面**：最新新闻对股价的影响
+3. **关键价位**：支撑位和阻力位
+4. **短线观点**：1-3天操作看法（仅供参考）
+5. **风险**：当前需注意的风险
+
+## ⭐ 买卖评级
+在分析的最后，请给出一个综合买卖评级（满星10星）：
+- 格式：**综合评级：X/10 ⭐ （买入/卖出/持有）**
+- 8-10星：强烈看好，建议买入
+- 5-7星：中性偏多，可持有或逢低关注
+- 3-4星：中性偏空，建议观望或减仓
+- 1-2星：强烈看空，建议卖出
+
+简洁直接，不啰嗦。"""
+
+    try:
+        resp = ai_service_module.client.chat.completions.create(
+            model="deepseek-chat",
+            messages=[
+                {"role": "system", "content": "你是一位专业、客观的A股分析师，回答简洁直接。"},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.3,
+            max_tokens=1000,
+        )
+        return {"result": resp.choices[0].message.content}
+    except Exception as e:
+        return {"result": f"⚠️ 分析出错: {e}"}
+
+
+@app.post("/api/ai/stock/{stock_code}/stream")
+def ai_stock_analysis_stream(stock_code: str, db: Session = Depends(get_db)):
+    """流式 AI 个股综合分析"""
+    from fastapi.responses import StreamingResponse
+    import json as _json
+
+    async def generate():
+        if not hasattr(ai_service_module, 'client') or not ai_service_module.client:
+            yield f"data: {_json.dumps({'error': 'AI 未配置'})}\n\n"
+            return
+        yield f"data: {_json.dumps({'type': 'status', 'text': '📊 获取技术面数据...'})}\n\n"
+        tech = get_technical_analysis(stock_code, period="3mo")
+        from market_data import fetch_stock_prices
+        prices = fetch_stock_prices([stock_code])
+        tc = f"sh{stock_code}" if stock_code.startswith(("6", "9")) else f"sz{stock_code}"
+        quote = prices.get(tc, {})
+        yield f"data: {_json.dumps({'type': 'status', 'text': '🔍 联网搜索最新消息...'})}\n\n"
+        search_results = []
+        try:
+            results = ai_service_module.web_search(f"{stock_code} {tech.get('name','')} 股票 最新消息", max_results=3)
+            seen = set()
+            for r in results:
+                t = r.get("title", "")
+                if t and t not in seen:
+                    search_results.append(r)
+                    seen.add(t)
+        except Exception:
+            pass
+        yield f"data: {_json.dumps({'type': 'status', 'text': '🤖 AI 生成分析中...'})}\n\n"
+        z = lambda v, d="-": f"¥{v:.2f}" if v is not None else d
+        ind = tech.get("indicators", {}) if tech.get("available") else {}
+        tech_s = "## 📊 技术面\n"
+        if ind:
+            ma = ind.get("moving_averages", {})
+            rsi = ind.get("rsi", {})
+            macd = ind.get("macd", {})
+            bb = ind.get("bollinger", {})
+            perf = ind.get("performance", {})
+            sr = ind.get("support_resistance", {})
+            tech_s += f"- 现价{z(ma.get('current'))}  MA5:{z(ma.get('ma5'))} MA10:{z(ma.get('ma10'))} MA20:{z(ma.get('ma20'))}\n"
+            tech_s += f"- RSI:{rsi.get('value','-')} ({rsi.get('signal','-')})  MACD:{macd.get('direction','-')}\n"
+            tech_s += f"- 布林带:{bb.get('position','-')}  支撑:{z(sr.get('support'))}  阻力:{z(sr.get('resistance'))}\n"
+            if perf: tech_s += f"- 今日:{perf.get('pct_1d','-')}%  5日:{perf.get('pct_5d','-')}%\n"
+        else:
+            tech_s += "- 暂无数据\n"
+        news_s = "## 🔍 全网消息\n"
+        for r in search_results[:3]:
+            news_s += f"- {r.get('title','')}\n  {r.get('snippet','')[:100]}\n"
+        quote_s = "## 💹 行情\n"
+        if quote:
+            quote_s += f"- 现价:{z(quote.get('price'))}  涨跌:{quote.get('change','-')}({quote.get('changePct','-')}%)\n"
+        prompt = f"""你是一位资深A股分析师。请对以下股票做简要分析：
+【{stock_code} {tech.get('name',stock_code)}】
+{quote_s}{tech_s}{news_s}
+分析要求（每点1-2句话）：
+1. **技术面** 2. **消息面** 3. **关键价位** 4. **短线观点** 5. **风险**
+最后给出 **综合评级：X/10 ⭐ （买入/卖出/持有）**"""
+        try:
+            stream = ai_service_module.client.chat.completions.create(
+                model="deepseek-chat",
+                messages=[
+                    {"role": "system", "content": "你是一位专业、客观的A股分析师，回答简洁直接。"},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0.3, max_tokens=1000, stream=True,
+            )
+            for chunk in stream:
+                text = chunk.choices[0].delta.content or ""
+                if text:
+                    yield f"data: {_json.dumps({'type': 'text', 'text': text})}\n\n"
+            yield f"data: {_json.dumps({'type': 'done'})}\n\n"
+        except Exception as e:
+            yield f"data: {_json.dumps({'error': str(e)})}\n\n"
+    return StreamingResponse(generate(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"})
+
+
 @app.get("/api/stock-price-history/{stock_code}")
 def stock_price_history(stock_code: str, period: str = "6mo"):
     """获取个股历史价格（用于前端图表）"""
@@ -360,6 +530,35 @@ def batch_analysis(db: Session = Depends(get_db)):
         analysis = get_technical_analysis(s.stock_code, period="3mo")
         if analysis.get("available"):
             results.append(analysis)
+    return {"data": results}
+
+
+@app.get("/api/watchlist/overview")
+def watchlist_overview(db: Session = Depends(get_db)):
+    """批量获取自选股现价、赛道、多周期涨幅（并行抓取）"""
+    stocks = db.query(StockWatch).all()
+    from stock_analysis import get_stock_overview
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import concurrent.futures
+
+    results = []
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        futures = {executor.submit(get_stock_overview, s.stock_code): s for s in stocks}
+        for future in as_completed(futures, timeout=60):
+            s = futures[future]
+            try:
+                overview = future.result(timeout=10)
+                overview["id"] = s.id
+                overview["stock_name"] = s.stock_name
+                results.append(overview)
+            except concurrent.futures.TimeoutError:
+                results.append({
+                    "id": s.id, "stock_code": s.stock_code, "stock_name": s.stock_name,
+                    "price": None, "sector": "", "pct_5d": None, "pct_30d": None,
+                    "pct_180d": None, "pct_1d": None,
+                })
+            except Exception:
+                pass
     return {"data": results}
 
 
@@ -707,6 +906,199 @@ def stock_prices(codes: str = Query("", description="逗号分隔的股票代码
         return {"data": {}}
     code_list = [c.strip() for c in codes.split(",") if c.strip()]
     return {"data": fetch_stock_prices(code_list)}
+
+
+# =========================================
+#  板块数据
+# =========================================
+@app.get("/api/sectors/hot")
+def sectors_hot():
+    """获取热门板块"""
+    return {"data": get_hot_sectors()}
+
+
+@app.get("/api/sectors/declining")
+def sectors_declining():
+    """获取走弱板块"""
+    return {"data": get_declining_sectors()}
+
+
+@app.get("/api/sectors/recovering")
+def sectors_recovering():
+    """获取回暖板块"""
+    return {"data": get_recovering_sectors()}
+
+
+# =========================================
+#  股票搜索
+# =========================================
+@app.get("/api/stocks/search")
+def stocks_search(q: str = Query(..., description="搜索关键词（代码或名称）")):
+    """搜索A股股票（使用新浪 suggest API）"""
+    import urllib.request
+    import urllib.parse
+    import re
+
+    if not q.strip():
+        return {"data": []}
+    url = f"https://suggest3.sinajs.cn/suggest/type=11&key={urllib.parse.quote(q)}&name=suggest"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            raw = resp.read().decode("gbk", errors="ignore")
+        # Response format: var suggest = "...";  where content is tab-separated
+        match = re.search(r'"([^"]*)"', raw)
+        if not match:
+            return {"data": []}
+        content = match.group(1)
+        if not content.strip():
+            return {"data": []}
+        parts = content.split(";")
+        results = []
+        for part in parts:
+            fields = part.split(",")
+            if len(fields) >= 3:
+                results.append({
+                    "code": fields[2].strip(),
+                    "name": fields[3].strip() if len(fields) > 3 else "",
+                    "market": fields[0].strip(),
+                })
+        return {"data": results}
+    except Exception as e:
+        return {"data": [], "error": str(e)}
+
+
+# =========================================
+#  自选股分组
+# =========================================
+class GroupCreate(BaseModel):
+    name: str
+
+
+class GroupUpdate(BaseModel):
+    name: str
+
+
+class StockGroupSet(BaseModel):
+    group_id: int | None = None
+
+
+class WatchAdd(BaseModel):
+    code: str
+    name: str
+
+
+@app.get("/api/watchlist/groups")
+def list_groups(db: Session = Depends(get_db)):
+    """列出所有分组及每个分组的股票数量"""
+    groups = db.query(StockWatchGroup).order_by(StockWatchGroup.sort_order).all()
+    result = []
+    for g in groups:
+        d = group_to_dict(g)
+        d["stock_count"] = db.query(StockWatchTag).filter(StockWatchTag.group_id == g.id).count()
+        result.append(d)
+    return {"data": result}
+
+
+@app.post("/api/watchlist/groups")
+def create_group(data: GroupCreate, db: Session = Depends(get_db)):
+    """创建新分组"""
+    existing = db.query(StockWatchGroup).filter(StockWatchGroup.name == data.name).first()
+    if existing:
+        raise HTTPException(400, "分组名称已存在")
+    group = StockWatchGroup(name=data.name)
+    db.add(group)
+    db.commit()
+    db.refresh(group)
+    d = group_to_dict(group)
+    d["stock_count"] = 0
+    return d
+
+
+@app.delete("/api/watchlist/groups/{group_id}")
+def delete_group(group_id: int, db: Session = Depends(get_db)):
+    """删除分组（同时删除该分组下所有标签）"""
+    group = db.query(StockWatchGroup).filter(StockWatchGroup.id == group_id).first()
+    if not group:
+        raise HTTPException(404, "分组不存在")
+    db.query(StockWatchTag).filter(StockWatchTag.group_id == group_id).delete(synchronize_session=False)
+    db.delete(group)
+    db.commit()
+    return {"ok": True}
+
+
+@app.put("/api/watchlist/groups/{group_id}")
+def rename_group(group_id: int, data: GroupUpdate, db: Session = Depends(get_db)):
+    """重命名分组"""
+    group = db.query(StockWatchGroup).filter(StockWatchGroup.id == group_id).first()
+    if not group:
+        raise HTTPException(404, "分组不存在")
+    group.name = data.name
+    db.commit()
+    db.refresh(group)
+    return group_to_dict(group)
+
+
+@app.get("/api/watchlist/groups/{group_id}")
+def get_group_stocks(group_id: int, db: Session = Depends(get_db)):
+    """获取分组内的所有股票"""
+    group = db.query(StockWatchGroup).filter(StockWatchGroup.id == group_id).first()
+    if not group:
+        raise HTTPException(404, "分组不存在")
+    tags = db.query(StockWatchTag).filter(StockWatchTag.group_id == group_id).all()
+    codes = [t.stock_code for t in tags]
+    stocks = db.query(StockWatch).filter(StockWatch.stock_code.in_(codes)).all()
+    stock_map = {s.stock_code: s for s in stocks}
+    result = []
+    for code in codes:
+        s = stock_map.get(code)
+        result.append({
+            "id": s.id if s else None,
+            "stock_code": code,
+            "stock_name": s.stock_name if s else code,
+            "note": s.note if s else "",
+            "added_at": s.added_at.isoformat() if s and s.added_at else "",
+        })
+    return {"data": result, "group": group_to_dict(group)}
+
+
+@app.put("/api/watchlist/{watch_id}/group")
+def set_stock_group(watch_id: int, data: StockGroupSet, db: Session = Depends(get_db)):
+    """设置/更改某只自选股的分组"""
+    item = db.query(StockWatch).filter(StockWatch.id == watch_id).first()
+    if not item:
+        raise HTTPException(404, "自选股不存在")
+    # Remove all existing tags for this stock
+    db.query(StockWatchTag).filter(StockWatchTag.stock_code == item.stock_code).delete(synchronize_session=False)
+    if data.group_id is not None:
+        group = db.query(StockWatchGroup).filter(StockWatchGroup.id == data.group_id).first()
+        if not group:
+            raise HTTPException(404, "分组不存在")
+        tag = StockWatchTag(stock_code=item.stock_code, group_id=data.group_id)
+        db.add(tag)
+    db.commit()
+    return {"ok": True}
+
+
+@app.post("/api/watchlist/add")
+def add_watch_stock(data: WatchAdd, db: Session = Depends(get_db)):
+    """添加自选股（按代码+名称）"""
+    code = data.code.strip()
+    name = data.name.strip() or code
+    exist = db.query(StockWatch).filter(StockWatch.stock_code == code).first()
+    if exist:
+        raise HTTPException(400, "该股票已在自选列表中")
+    item = StockWatch(stock_code=code, stock_name=name)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return {
+        "id": item.id,
+        "stock_code": item.stock_code,
+        "stock_name": item.stock_name,
+        "note": item.note,
+        "added_at": item.added_at.isoformat(),
+    }
 
 
 # =========================================
