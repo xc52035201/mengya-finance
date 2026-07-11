@@ -30,6 +30,14 @@ interface PerfData {
   total_trades: number;
 }
 
+interface SentimentData {
+  shanghai: { up: number; down: number; flat: number; total: number };
+  shenzhen: { up: number; down: number; flat: number; total: number };
+  total: { up: number; down: number; flat: number; total: number };
+  volume: { sh: number; sz: number; total: number };
+  northbound: { sh_net: number; sz_net: number; total_net: number };
+}
+
 type LoadState = "loading" | "loaded" | "error";
 
 export default function Home() {
@@ -45,6 +53,15 @@ export default function Home() {
   const [decliningSectors, setDecliningSectors] = useState<SectorItem[]>([]);
   const [recoveringSectors, setRecoveringSectors] = useState<SectorItem[]>([]);
   const [sectorStates, setSectorStates] = useState<Record<string, LoadState>>({ hot: "loading", declining: "loading", recovering: "loading" });
+  const [sentiment, setSentiment] = useState<SentimentData | null>(null);
+
+  // AI 助理
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMsg, setChatMsg] = useState("");
+  const [chatHistory, setChatHistory] = useState<{role: string; text: string}[]>([
+    { role: "assistant", text: "你好！我是萌芽理财小助手，可以帮你分析股票、大盘和板块 🚀" }
+  ]);
+  const [chatLoading, setChatLoading] = useState(false);
 
   useEffect(() => {
     setLoadState("loading");
@@ -55,7 +72,8 @@ export default function Home() {
       fetch("/api/stats").then(r => r.json()).catch(() => null),
       fetch("/api/market").then(r => r.json()).catch(() => ({ data: [] })),
       fetch("/api/quote/random").then(r => r.json()).catch(() => ({})),
-    ]).then(([reviews, trades, analytics, mkt, q]) => {
+      fetch("/api/market/sentiment").then(r => r.json()).catch(() => null),
+    ]).then(([reviews, trades, analytics, mkt, q, sent]) => {
       setStats({
         reviews: reviews.total || 0,
         trades: trades.total || 0,
@@ -68,12 +86,12 @@ export default function Home() {
         sell_count: analytics?.overview?.sell_count ?? 0,
         total_trades: analytics?.overview?.total_trades ?? 0,
       });
-      // Latest review snippet
       if (reviews.data?.length > 0) {
         setLatestReview(reviews.data[0]);
       }
       setMarket(mkt?.data || []);
       if (q?.quote) setQuote(q.quote);
+      if (sent) setSentiment(sent);
       setLoadState("loaded");
       setMarketState(mkt?.data?.length > 0 ? "loaded" : "error");
     }).catch(() => {
@@ -81,7 +99,6 @@ export default function Home() {
       setMarketState("error");
     });
 
-    // 板块赛道数据
     const fetchSectors = async (key: string, url: string) => {
       try {
         const res = await fetch(url);
@@ -108,6 +125,30 @@ export default function Home() {
   };
 
   const totalPnl = (perf?.total_realized_pnl ?? 0) + (perf?.total_floating_pnl ?? 0);
+
+  const askAssistant = () => {
+    if (!chatMsg.trim() || chatLoading) return;
+    const q = chatMsg.trim();
+    setChatMsg("");
+    setChatLoading(true);
+    setChatHistory(h => [...h, { role: "user", text: q }]);
+    fetch("/api/ai/assistant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question: q,
+        context: market.length > 0 ? JSON.stringify(market.map(m => `${m.name}: ${m.price} ${m.changePct}`)) : ""
+      }),
+    }).then(r => r.json()).then(d => {
+      setChatHistory(h => [...h, { role: "assistant", text: d.answer || "😅 暂无法回答" }]);
+      setChatLoading(false);
+    }).catch(() => {
+      setChatHistory(h => [...h, { role: "assistant", text: "😅 网络异常，请稍后再试" }]);
+      setChatLoading(false);
+    });
+  };
+
+  const fmtB = (v: number) => v >= 0 ? `${v.toFixed(2)}亿` : `${v.toFixed(2)}亿`;
 
   return (
     <div className="home">
@@ -136,6 +177,9 @@ export default function Home() {
       {/* ========== 大盘行情 ========== */}
       <div className="section-header">
         <span className="section-title">📊 大盘行情</span>
+        <span className="section-more" style={{ cursor: "pointer" }} onClick={() => navigate("/screener")}>
+          智能选股 →
+        </span>
       </div>
       <div className="market-dashboard">
         {marketState === "loading" ? (
@@ -167,6 +211,40 @@ export default function Home() {
           })
         )}
       </div>
+
+      {/* ========== 大盘情绪仪表盘 ========== */}
+      {sentiment && (
+        <div className="sentiment-section">
+          <div className="section-header">
+            <span className="section-title">📈 市场情绪</span>
+          </div>
+          <div className="sentiment-grid">
+            <div className="sentiment-card">
+              <div className="sent-label">涨跌家数</div>
+              <div className="sent-row">
+                <span className="sent-up">↑ {sentiment.total.up}</span>
+                <span className="sent-down">↓ {sentiment.total.down}</span>
+                <span className="sent-flat">— {sentiment.total.flat}</span>
+              </div>
+              <div className="sent-sub">沪 {sentiment.shanghai.up}/{sentiment.shanghai.down} · 深 {sentiment.shenzhen.up}/{sentiment.shenzhen.down}</div>
+            </div>
+            <div className="sentiment-card">
+              <div className="sent-label">北向资金</div>
+              <div className={`sent-value ${sentiment.northbound.total_net >= 0 ? "up" : "down"}`}>
+                {sentiment.northbound.total_net >= 0 ? "+" : ""}{fmtB(sentiment.northbound.total_net)}
+              </div>
+              <div className="sent-sub">沪股通 {fmtB(sentiment.northbound.sh_net)} · 深股通 {fmtB(sentiment.northbound.sz_net)}</div>
+            </div>
+            <div className="sentiment-card">
+              <div className="sent-label">成交额</div>
+              <div className="sent-value flat">
+                {sentiment.volume.sh > 0 ? `${(sentiment.volume.sh / 10000).toFixed(0)}亿` : "--"}
+              </div>
+              <div className="sent-sub">沪市</div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ========== 板块赛道分析 ========== */}
       <div className="sector-section">
@@ -328,6 +406,10 @@ export default function Home() {
           <div className="quick-icon">🤖</div>
           <div className="quick-label">AI 分析</div>
         </div>
+        <div className="quick-card" onClick={() => navigate("/screener")}>
+          <div className="quick-icon">🎯</div>
+          <div className="quick-label">智能选股</div>
+        </div>
         <div className="quick-card" onClick={() => navigate("/trades")}>
           <div className="quick-icon">💹</div>
           <div className="quick-label">导入交割单</div>
@@ -336,14 +418,46 @@ export default function Home() {
           <div className="quick-icon">📈</div>
           <div className="quick-label">看数据</div>
         </div>
-        <div className="quick-card" onClick={() => navigate("/review/daily")}>
-          <div className="quick-icon">📋</div>
-          <div className="quick-label">今日复盘</div>
-        </div>
         <div className="quick-card" onClick={() => navigate("/ai/guide")}>
           <div className="quick-icon">🎯</div>
           <div className="quick-label">操作指南</div>
         </div>
+      </div>
+
+      {/* ========== AI 智能助理浮动气泡 ========== */}
+      <div className={`ai-chat-bubble ${chatOpen ? "open" : ""}`} onClick={() => !chatOpen && setChatOpen(true)}>
+        {chatOpen ? (
+          <div className="ai-chat-panel" onClick={e => e.stopPropagation()}>
+            <div className="ai-chat-header">
+              <span>🤖 萌芽小助手</span>
+              <button className="ai-chat-close" onClick={() => setChatOpen(false)}>✕</button>
+            </div>
+            <div className="ai-chat-body">
+              {chatHistory.map((m, i) => (
+                <div key={i} className={`chat-msg ${m.role}`}>
+                  {m.text}
+                </div>
+              ))}
+              {chatLoading && <div className="chat-msg assistant">思考中...</div>}
+            </div>
+            <div className="ai-chat-input-line">
+              <input
+                className="ai-chat-input"
+                placeholder="问股票、大盘、板块..."
+                value={chatMsg}
+                onChange={e => setChatMsg(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && askAssistant()}
+                disabled={chatLoading}
+              />
+              <button className="ai-chat-send" onClick={askAssistant} disabled={chatLoading}>发送</button>
+            </div>
+          </div>
+        ) : (
+          <div className="chat-bubble-icon">
+            🤖
+            <span className="chat-bubble-label">问股</span>
+          </div>
+        )}
       </div>
     </div>
   );

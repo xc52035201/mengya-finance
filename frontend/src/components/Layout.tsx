@@ -40,11 +40,11 @@ const NAV_GROUPS: NavGroup[] = [
 
 const BOTTOM_NAV_LINKS = [
   { to: "/", label: "首页", icon: "📊" },
+  { to: "/screener", label: "选股", icon: "🎯" },
   { to: "/reviews", label: "复盘", icon: "📝" },
   { to: "/analytics", label: "分析", icon: "📈" },
   { to: "/watchlist", label: "查股票", icon: "🔍" },
   { to: "/trades", label: "交易", icon: "💹" },
-  { to: "/opinion/bilibili", label: "观点", icon: "📺" },
 ];
 
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -138,6 +138,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           >
             <span className="nav-icon">🔍</span>
             查股票
+          </NavLink>
+
+          {/* 智能选股 */}
+          <NavLink
+            to="/screener"
+            className={({ isActive }) => (isActive ? "active" : "")}
+          >
+            <span className="nav-icon">🎯</span>
+            智能选股
           </NavLink>
 
           {/* 可展开导航组 */}

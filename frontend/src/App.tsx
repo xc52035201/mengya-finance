@@ -19,6 +19,7 @@ import AIProgress from "./pages/AIProgress";
 import ReviewDaily from "./pages/ReviewDaily";
 import ReviewThoughts from "./pages/ReviewThoughts";
 import Watchlist from "./pages/Watchlist";
+import Screener from "./pages/Screener";
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
   state = { error: null };
@@ -56,6 +57,9 @@ export default function App() {
 
           {/* 查股票 — 第二位置 */}
           <Route path="/watchlist" element={<Watchlist />} />
+
+          {/* 智能选股 */}
+          <Route path="/screener" element={<Screener />} />
 
           {/* 复盘（原有） */}
           <Route path="/reviews" element={<Reviews />} />

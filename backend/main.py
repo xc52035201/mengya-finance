@@ -22,6 +22,8 @@ from quotes import get_random_quote
 from opinion_service import analyze_opinion, compare_opinions
 from stock_analysis import get_technical_analysis, get_stock_price_history
 from sector_data import get_hot_sectors, get_declining_sectors, get_recovering_sectors
+from stock_screener import screen_stocks
+from market_sentiment import get_market_sentiment
 
 
 # =========================================
@@ -283,6 +285,85 @@ def download_tailscale_apk():
 @app.get("/api/market")
 def get_market():
     return {"data": fetch_market_data()}
+
+
+# =========================================
+#  智能选股器
+# =========================================
+@app.get("/api/stock/screener")
+def stock_screener(
+    changePctMin: float = Query(None),
+    changePctMax: float = Query(None),
+    priceMin: float = Query(None),
+    priceMax: float = Query(None),
+    turnoverMin: float = Query(None),
+    turnoverMax: float = Query(None),
+    peMin: float = Query(None),
+    peMax: float = Query(None),
+    marketCapMin: float = Query(None),
+    marketCapMax: float = Query(None),
+    volumeRatioMin: float = Query(None),
+    amountMin: float = Query(None),
+    amplitudeMin: float = Query(None),
+    sortBy: str = Query("changePct"),
+    order: str = Query("desc"),
+    page: int = Query(1),
+    pageSize: int = Query(30),
+):
+    """智能选股器 — 多条件筛选A股全市场"""
+    params = {k: v for k, v in locals().items() if v is not None and k != "page" and k != "pageSize"}
+    params["page"] = page
+    params["pageSize"] = pageSize
+    return screen_stocks(params)
+
+
+# =========================================
+#  大盘情绪仪表盘
+# =========================================
+@app.get("/api/market/sentiment")
+def market_sentiment():
+    """大盘情绪：涨跌家数、成交额、北向资金"""
+    return get_market_sentiment()
+
+
+# =========================================
+#  AI 智能助理（通用对话）
+# =========================================
+class AssistantRequest(BaseModel):
+    question: str
+    context: Optional[str] = None
+
+@app.post("/api/ai/assistant")
+def ai_assistant(req: AssistantRequest):
+    """AI 智能助理 — 回答股票/市场/投资相关问题"""
+    if not hasattr(ai_service_module, 'client') or not ai_service_module.client:
+        return {"answer": "⚠️ AI 未配置（DEEPSEEK_API_KEY）"}
+
+    system_prompt = (
+        "你是一个专业的A股投资助理，名叫「萌芽理财小助手」。你可以回答关于股票、"
+        "大盘、板块、投资策略的问题。回答要简洁有观点，数据准确，不推荐具体买卖。\n\n"
+        "你可以参考以下实时数据来回答问题（如果提供了）：\n"
+        "- 大盘指数行情\n"
+        "- 板块热点\n"
+        "- 技术面指标（RSI/MACD/均线）\n"
+        "- 资金流向\n\n"
+    )
+    if req.context:
+        system_prompt += f"\n当前市场背景:\n{req.context}"
+
+    try:
+        resp = ai_service_module.client.chat.completions.create(
+            model="deepseek-chat",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": req.question},
+            ],
+            temperature=0.3,
+            max_tokens=1500,
+        )
+        return {"answer": resp.choices[0].message.content}
+    except Exception as e:
+        return {"answer": f"😅 思考中断了，请稍后再试"}
 
 
 # =========================================
