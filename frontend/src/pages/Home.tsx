@@ -147,10 +147,10 @@ export default function Home() {
           ))
         ) : marketState === "error" || market.length === 0 ? (
           <>
-            <div className="mkt-card"><div className="mkt-name">上证指数</div><div className="mkt-price mkt-flat">休市中</div></div>
-            <div className="mkt-card"><div className="mkt-name">深证成指</div><div className="mkt-price mkt-flat">休市中</div></div>
-            <div className="mkt-card"><div className="mkt-name">创业板指</div><div className="mkt-price mkt-flat">休市中</div></div>
-            <div className="mkt-card"><div className="mkt-name">科创50</div><div className="mkt-price mkt-flat">休市中</div></div>
+            <div className="mkt-card"><div className="mkt-name">上证指数</div><div className="mkt-price mkt-flat">--</div><div className="mkt-change mkt-flat">-- --</div></div>
+            <div className="mkt-card"><div className="mkt-name">深证成指</div><div className="mkt-price mkt-flat">--</div><div className="mkt-change mkt-flat">-- --</div></div>
+            <div className="mkt-card"><div className="mkt-name">创业板指</div><div className="mkt-price mkt-flat">--</div><div className="mkt-change mkt-flat">-- --</div></div>
+            <div className="mkt-card"><div className="mkt-name">科创50</div><div className="mkt-price mkt-flat">--</div><div className="mkt-change mkt-flat">-- --</div></div>
           </>
         ) : (
           market.map((idx) => {

@@ -27,6 +27,9 @@ Thumbs.db
 *.err.txt
 *.out.txt
 
+# Market data cache (auto-generated)
+.market_cache.json
+
 # Android build
 android-app/build/
 android-app/.gradle/

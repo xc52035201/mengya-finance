@@ -2,8 +2,27 @@
 A股实时行情服务 - 支持大盘指数 + 个股实时价格
 数据源：腾讯财经（稳定免费，无需API Key）
 """
+import json
+import os
 import re
 import requests
+
+# 缓存文件：保存上一笔成功获取的行情数据
+CACHE_FILE = os.path.join(os.path.dirname(__file__), ".market_cache.json")
+
+def _load_cache():
+    try:
+        with open(CACHE_FILE) as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+def _save_cache(data: list):
+    try:
+        with open(CACHE_FILE, "w") as f:
+            json.dump(data, f, ensure_ascii=False)
+    except Exception:
+        pass
 
 # 腾讯行情对应的指数代码
 INDEX_MAP = {
@@ -40,7 +59,11 @@ def fetch_market_data() -> list:
     """获取实时大盘行情"""
     data = _fetch_tencent_indices()
     if data:
+        _save_cache(data)
         return data
+    cached = _load_cache()
+    if cached:
+        return cached
     return _fallback_data()
 
 

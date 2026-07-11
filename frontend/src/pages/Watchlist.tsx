@@ -100,7 +100,8 @@ export default function Watchlist() {
       fetch(`/api/stocks/search?q=${encodeURIComponent(searchQuery.trim())}`)
         .then(r => r.json())
         .then(d => {
-          setSearchResults(d.data || []);
+          const results = Array.isArray(d.data) ? d.data : [];
+          setSearchResults(results);
           setSearching(false);
         })
         .catch(() => { setSearching(false); setSearchResults([]); });
