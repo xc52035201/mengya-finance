@@ -1,2 +1,0 @@
-/**app.wxss - 全局样式 暗色主题 */
-@import './styles/theme.wxss';
