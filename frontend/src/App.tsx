@@ -20,6 +20,7 @@ import ReviewDaily from "./pages/ReviewDaily";
 import ReviewThoughts from "./pages/ReviewThoughts";
 import Watchlist from "./pages/Watchlist";
 import Screener from "./pages/Screener";
+import HistoryPage from "./pages/HistoryPage";
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
   state = { error: null };
@@ -76,6 +77,7 @@ export default function App() {
           <Route path="/ai/trade-analysis" element={<AITradeAnalysis />} />
           <Route path="/ai/guide" element={<AIGuide />} />
           <Route path="/ai/progress" element={<AIProgress />} />
+          <Route path="/ai/history" element={<HistoryPage />} />
 
           {/* 交易 */}
           <Route path="/trades" element={<Trades />} />

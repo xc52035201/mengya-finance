@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 interface TradeOp {
   type: string; price: number; volume: number; amount: number;
@@ -20,26 +20,90 @@ interface Stats {
   today_operations: TodayOps;
 }
 
+interface MarkRecord {
+  id: number;
+  trade_date: string;
+  stock_code: string;
+  op_index: number;
+  mark: "right" | "wrong";
+}
+
 export default function ReviewDaily() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [marks, setMarks] = useState<Record<string, "right" | "wrong" | null>>({});
   const [summary, setSummary] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [markStats, setMarkStats] = useState<{ total: number; right: number; wrong: number; win_rate: number } | null>(null);
+
+  // 标记 key: `${stock_code}-${op_index}`，op_index 用交易序号
+  const markKey = (s: TodayStock, i: number) => `${s.stock_code}-${i}`;
 
   useEffect(() => {
     fetch("/api/stats").then(r => r.json()).then(d => setStats(d));
   }, []);
 
-  const toggleMark = (key: string) => {
+  // 从数据库加载当日标记 + 累计胜率统计
+  useEffect(() => {
+    const today = stats?.today_operations?.date;
+    if (!today) return;
+    fetch(`/api/review-marks?trade_date=${today}`)
+      .then(r => r.json())
+      .then(d => {
+        const loaded: Record<string, "right" | "wrong" | null> = {};
+        (d?.data || []).forEach((m: MarkRecord) => {
+          loaded[`${m.stock_code}-${m.op_index}`] = m.mark;
+        });
+        setMarks(loaded);
+      })
+      .catch(() => {});
+    fetch("/api/review-marks/stats")
+      .then(r => r.json())
+      .then(d => setMarkStats({ total: d.total, right: d.right, wrong: d.wrong, win_rate: d.win_rate }))
+      .catch(() => {});
+  }, [stats?.today_operations?.date]);
+
+  // 切换标记并立即持久化到数据库
+  const toggleMark = useCallback((key: string, stockCode: string, opIndex: number, tradeDate: string) => {
     setMarks(prev => {
-      const next = { ...prev };
-      if (next[key] === "right") next[key] = "wrong";
-      else if (next[key] === "wrong") next[key] = null;
-      else next[key] = "right";
-      return next;
+      const cur = prev[key];
+      let nextVal: "right" | "wrong" | null;
+      if (cur === "right") nextVal = "wrong";
+      else if (cur === "wrong") nextVal = null;
+      else nextVal = "right";
+
+      if (nextVal) {
+        fetch("/api/review-marks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            trade_date: tradeDate,
+            stock_code: stockCode,
+            op_index: opIndex,
+            mark: nextVal,
+          }),
+        })
+          .then(() => fetch("/api/review-marks/stats").then(r => r.json()))
+          .then(d => setMarkStats({ total: d.total, right: d.right, wrong: d.wrong, win_rate: d.win_rate }))
+          .catch(() => alert("标记保存失败"));
+      } else {
+        // 取消标记 → 删除数据库记录
+        const m = marks[key];
+        if (m) {
+          fetch(`/api/review-marks?trade_date=${tradeDate}`)
+            .then(r => r.json())
+            .then(d => {
+              const rec = (d?.data || []).find((x: MarkRecord) => x.stock_code === stockCode && x.op_index === opIndex);
+              if (rec) return fetch(`/api/review-marks/${rec.id}`, { method: "DELETE" });
+            })
+            .then(() => fetch("/api/review-marks/stats").then(r => r.json()))
+            .then(d => setMarkStats({ total: d.total, right: d.right, wrong: d.wrong, win_rate: d.win_rate }))
+            .catch(() => {});
+        }
+      }
+      return { ...prev, [key]: nextVal };
     });
-  };
+  }, [marks]);
 
   const saveReview = async () => {
     if (!summary.trim() && Object.keys(marks).length === 0) return;
@@ -79,6 +143,30 @@ export default function ReviewDaily() {
     <div>
       <h2 className="page-title">📋 今日操作复盘</h2>
 
+      {/* 胜率统计卡 */}
+      {markStats && markStats.total > 0 && (
+        <div className="review-card" style={{ cursor: "default", marginBottom: 20, display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center" }}>
+          <div>
+            <div style={{ fontSize: 12, color: "var(--text-dim)" }}>累计胜率</div>
+            <div style={{ fontSize: 28, fontWeight: 700, color: markStats.win_rate >= 50 ? "var(--up)" : "var(--down)" }}>
+              {markStats.win_rate}%
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: "var(--text-dim)" }}>做对</div>
+            <div style={{ fontSize: 20, fontWeight: 600, color: "var(--up)" }}>✅ {markStats.right}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: "var(--text-dim)" }}>做错</div>
+            <div style={{ fontSize: 20, fontWeight: 600, color: "var(--down)" }}>❌ {markStats.wrong}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: "var(--text-dim)" }}>总标记</div>
+            <div style={{ fontSize: 20, fontWeight: 600 }}>{markStats.total}</div>
+          </div>
+        </div>
+      )}
+
       {!stats ? (
         <div className="page-title" style={{ fontSize: 14, color: "var(--text-dim)" }}>加载中...</div>
       ) : !today?.has_data ? (
@@ -94,6 +182,9 @@ export default function ReviewDaily() {
           <div className="review-card" style={{ cursor: "default", marginBottom: 20 }}>
             <div style={{ fontWeight: 600, marginBottom: 12 }}>
               📅 {today.date} · 共 {today.total_ops} 笔操作
+              <span style={{ fontSize: 12, color: "var(--text-dim)", marginLeft: 8 }}>
+                （标记已自动保存，刷新不丢失）
+              </span>
             </div>
 
             {today.stocks.map(s => (
@@ -103,7 +194,7 @@ export default function ReviewDaily() {
                   {s.current_price && <span style={{ marginLeft: 8, fontSize: 12, color: "var(--text-dim)" }}>现价 ¥{s.current_price.toFixed(2)}</span>}
                 </div>
                 {s.trades.map((t, i) => {
-                  const key = `${s.stock_code}-${i}`;
+                  const key = markKey(s, i);
                   const mark = marks[key];
                   return (
                     <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 6, fontSize: 13 }}>
@@ -121,13 +212,13 @@ export default function ReviewDaily() {
                       <div className="mark-row">
                         <button
                           className={`mark-btn ${mark === "right" ? "mark-right" : ""}`}
-                          onClick={() => toggleMark(key)}
+                          onClick={() => toggleMark(key, s.stock_code, i, today.date)}
                         >
                           ✅ 做对
                         </button>
                         <button
                           className={`mark-btn ${mark === "wrong" ? "mark-wrong" : ""}`}
-                          onClick={() => toggleMark(key)}
+                          onClick={() => toggleMark(key, s.stock_code, i, today.date)}
                         >
                           ❌ 做错
                         </button>

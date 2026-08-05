@@ -34,6 +34,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: "/ai/trade-analysis", label: "交割单分析" },
       { to: "/ai/guide", label: "操作指南" },
       { to: "/ai/progress", label: "进步总结" },
+      { to: "/ai/history", label: "历史分析" },
     ],
   },
 ];

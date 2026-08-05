@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from contextlib import asynccontextmanager
 import os
 
-from models import init_db, get_db, Review, Trade, StockWatch, StockWatchGroup, StockWatchTag, review_to_dict, trade_to_dict, find_duplicate_trade, group_to_dict, tag_to_dict
+from models import init_db, get_db, Review, Trade, StockWatch, StockWatchGroup, StockWatchTag, OpinionEntry, AnalysisRecord, ReviewMark, review_to_dict, trade_to_dict, find_duplicate_trade, group_to_dict, tag_to_dict, opinion_entry_to_dict, analysis_record_to_dict, review_mark_to_dict
 from ai_service import analyze as ai_analyze_service, stream_analyze, review_summary
 import ai_service as ai_service_module
 from analytics import get_stats, get_stock_detail, get_monthly_pnl
@@ -1179,6 +1179,209 @@ def add_watch_stock(data: WatchAdd, db: Session = Depends(get_db)):
         "stock_name": item.stock_name,
         "note": item.note,
         "added_at": item.added_at.isoformat(),
+    }
+
+
+# =========================================
+#  观点内容持久化（B站/抖音/公众号）
+# =========================================
+class OpinionSave(BaseModel):
+    platform: str          # bilibili / douyin / wechat
+    raw_text: str = ""
+
+
+@app.get("/api/opinion/entries")
+def list_opinion_entries(db: Session = Depends(get_db)):
+    """获取所有平台的观点文本（供跨平台对比/恢复使用）"""
+    entries = db.query(OpinionEntry).all()
+    return {"data": [opinion_entry_to_dict(o) for o in entries]}
+
+
+@app.get("/api/opinion/entries/{platform}")
+def get_opinion_entry(platform: str, db: Session = Depends(get_db)):
+    """获取指定平台的最新观点文本"""
+    entry = db.query(OpinionEntry).filter(OpinionEntry.platform == platform).first()
+    if not entry:
+        return {"platform": platform, "raw_text": "", "updated_at": None}
+    return opinion_entry_to_dict(entry)
+
+
+@app.post("/api/opinion/entries")
+def save_opinion_entry(data: OpinionSave, db: Session = Depends(get_db)):
+    """保存指定平台的观点文本（upsert，保留最新）"""
+    platform = data.platform.strip().lower()
+    if platform not in ("bilibili", "douyin", "wechat"):
+        raise HTTPException(400, "platform 必须是 bilibili/douyin/wechat")
+    entry = db.query(OpinionEntry).filter(OpinionEntry.platform == platform).first()
+    if entry:
+        entry.raw_text = data.raw_text
+    else:
+        entry = OpinionEntry(platform=platform, raw_text=data.raw_text)
+        db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    return opinion_entry_to_dict(entry)
+
+
+# =========================================
+#  AI 分析结果持久化（历史回顾）
+# =========================================
+class AnalysisSave(BaseModel):
+    analysis_type: str = "opinion"
+    platform: str = ""
+    title: str = ""
+    input_summary: str = ""
+    result: str = ""
+
+
+@app.get("/api/analysis-records")
+def list_analysis_records(
+    analysis_type: Optional[str] = Query(None),
+    platform: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """历史分析记录列表（可筛选类型/平台，分页）"""
+    q = db.query(AnalysisRecord)
+    if analysis_type:
+        q = q.filter(AnalysisRecord.analysis_type == analysis_type)
+    if platform:
+        q = q.filter(AnalysisRecord.platform == platform)
+    total = q.count()
+    records = q.order_by(AnalysisRecord.created_at.desc()) \
+        .offset((page - 1) * page_size).limit(page_size).all()
+    return {"total": total, "page": page, "page_size": page_size, "data": [analysis_record_to_dict(r) for r in records]}
+
+
+@app.get("/api/analysis-records/{record_id}")
+def get_analysis_record(record_id: int, db: Session = Depends(get_db)):
+    record = db.query(AnalysisRecord).filter(AnalysisRecord.id == record_id).first()
+    if not record:
+        raise HTTPException(404, "分析记录不存在")
+    return analysis_record_to_dict(record)
+
+
+@app.post("/api/analysis-records")
+def save_analysis_record(data: AnalysisSave, db: Session = Depends(get_db)):
+    """保存一条 AI 分析结果"""
+    if not data.result.strip():
+        raise HTTPException(400, "result 不能为空")
+    record = AnalysisRecord(
+        analysis_type=data.analysis_type or "opinion",
+        platform=data.platform or "",
+        title=data.title or "",
+        input_summary=(data.input_summary or "")[:1000],
+        result=data.result,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return analysis_record_to_dict(record)
+
+
+@app.delete("/api/analysis-records/{record_id}")
+def delete_analysis_record(record_id: int, db: Session = Depends(get_db)):
+    record = db.query(AnalysisRecord).filter(AnalysisRecord.id == record_id).first()
+    if not record:
+        raise HTTPException(404, "分析记录不存在")
+    db.delete(record)
+    db.commit()
+    return {"ok": True}
+
+
+# =========================================
+#  今日操作复盘标记持久化 + 胜率统计
+# =========================================
+class MarkSave(BaseModel):
+    trade_date: date
+    stock_code: str
+    op_index: int = 0
+    mark: str   # right / wrong
+
+
+@app.get("/api/review-marks")
+def list_review_marks(
+    trade_date: Optional[date] = Query(None),
+    db: Session = Depends(get_db),
+):
+    """获取复盘标记（可按日期过滤；不传日期则返回全部）"""
+    q = db.query(ReviewMark)
+    if trade_date:
+        q = q.filter(ReviewMark.trade_date == trade_date)
+    marks = q.order_by(ReviewMark.trade_date.desc(), ReviewMark.stock_code, ReviewMark.op_index).all()
+    return {"data": [review_mark_to_dict(m) for m in marks]}
+
+
+@app.post("/api/review-marks")
+def upsert_review_mark(data: MarkSave, db: Session = Depends(get_db)):
+    """保存单个复盘标记（upsert：同一股票同一序号覆盖）"""
+    if data.mark not in ("right", "wrong"):
+        raise HTTPException(400, "mark 必须是 right/wrong")
+    existing = db.query(ReviewMark).filter(
+        ReviewMark.trade_date == data.trade_date,
+        ReviewMark.stock_code == data.stock_code,
+        ReviewMark.op_index == data.op_index,
+    ).first()
+    if existing:
+        existing.mark = data.mark
+        db.commit()
+        db.refresh(existing)
+        return review_mark_to_dict(existing)
+    mark = ReviewMark(
+        trade_date=data.trade_date,
+        stock_code=data.stock_code,
+        op_index=data.op_index,
+        mark=data.mark,
+    )
+    db.add(mark)
+    db.commit()
+    db.refresh(mark)
+    return review_mark_to_dict(mark)
+
+
+@app.delete("/api/review-marks/{mark_id}")
+def delete_review_mark(mark_id: int, db: Session = Depends(get_db)):
+    mark = db.query(ReviewMark).filter(ReviewMark.id == mark_id).first()
+    if not mark:
+        raise HTTPException(404, "标记不存在")
+    db.delete(mark)
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/api/review-marks/stats")
+def review_mark_stats(db: Session = Depends(get_db)):
+    """做对/做错统计：总次数、胜率、按日趋势"""
+    marks = db.query(ReviewMark).all()
+    total = len(marks)
+    right = sum(1 for m in marks if m.mark == "right")
+    wrong = sum(1 for m in marks if m.mark == "wrong")
+    win_rate = round(right / total * 100, 1) if total else 0.0
+
+    # 按日统计
+    by_date: dict = {}
+    for m in marks:
+        d = m.trade_date.isoformat()
+        if d not in by_date:
+            by_date[d] = {"right": 0, "wrong": 0, "total": 0}
+        by_date[d][m.mark] += 1
+        by_date[d]["total"] += 1
+
+    daily = [
+        {
+            "date": d,
+            **v,
+            "win_rate": round(v["right"] / v["total"] * 100, 1) if v["total"] else 0.0,
+        }
+        for d, v in sorted(by_date.items(), reverse=True)
+    ]
+    return {
+        "total": total,
+        "right": right,
+        "wrong": wrong,
+        "win_rate": win_rate,
+        "daily": daily,
     }
 
 

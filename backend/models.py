@@ -1,5 +1,5 @@
 import os
-from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, Float, Date
+from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, Float, Date, UniqueConstraint
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from datetime import datetime, date
@@ -69,6 +69,42 @@ class StockWatchTag(Base):
     id = Column(Integer, primary_key=True, index=True)
     stock_code = Column(String(20), nullable=False)   # FK to stock_watch
     group_id = Column(Integer, nullable=False)         # FK to stock_watch_groups
+
+
+class OpinionEntry(Base):
+    """观点采集内容持久化（B站/抖音/公众号），按平台保存最新文本"""
+    __tablename__ = "opinion_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    platform = Column(String(20), nullable=False, unique=True)   # bilibili / douyin / wechat
+    raw_text = Column(Text, default="")                          # 原始粘贴内容
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class AnalysisRecord(Base):
+    """AI 分析结果持久化 — 自动保存每次分析，支持历史回顾"""
+    __tablename__ = "analysis_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    analysis_type = Column(String(50), nullable=False, default="opinion")  # opinion/compare/review/stock/assistant
+    platform = Column(String(20), default="")                     # 观点类分析对应平台
+    title = Column(String(200), default="")                       # 记录标题
+    input_summary = Column(Text, default="")                      # 输入摘要（前500字）
+    result = Column(Text, default="")                             # AI 输出全文
+    created_at = Column(DateTime, default=datetime.now)
+
+
+class ReviewMark(Base):
+    """今日操作复盘标记 — 做对/做错 持久化"""
+    __tablename__ = "review_marks"
+    __table_args__ = (UniqueConstraint("trade_date", "stock_code", "op_index", name="uq_review_mark"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    trade_date = Column(Date, nullable=False)                     # 交易日期
+    stock_code = Column(String(20), nullable=False)               # 股票代码
+    op_index = Column(Integer, nullable=False, default=0)         # 操作序号（当天第几笔）
+    mark = Column(String(10), nullable=False)                     # right / wrong
+    created_at = Column(DateTime, default=datetime.now)
 
 
 def init_db():
@@ -141,4 +177,36 @@ def tag_to_dict(t: StockWatchTag) -> dict:
         "id": t.id,
         "stock_code": t.stock_code,
         "group_id": t.group_id,
+    }
+
+
+# ---- 观点/分析记录/复盘标记 序列化 ----
+def opinion_entry_to_dict(o: OpinionEntry) -> dict:
+    return {
+        "id": o.id,
+        "platform": o.platform,
+        "raw_text": o.raw_text,
+        "updated_at": o.updated_at.isoformat() if o.updated_at else None,
+    }
+
+
+def analysis_record_to_dict(a: AnalysisRecord) -> dict:
+    return {
+        "id": a.id,
+        "analysis_type": a.analysis_type,
+        "platform": a.platform,
+        "title": a.title,
+        "input_summary": a.input_summary,
+        "result": a.result,
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+    }
+
+
+def review_mark_to_dict(m: ReviewMark) -> dict:
+    return {
+        "id": m.id,
+        "trade_date": m.trade_date.isoformat(),
+        "stock_code": m.stock_code,
+        "op_index": m.op_index,
+        "mark": m.mark,
     }

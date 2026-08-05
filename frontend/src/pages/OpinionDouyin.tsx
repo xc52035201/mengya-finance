@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
+import AnalysisHistory from "../components/AnalysisHistory";
 
 const STORAGE_KEY = "opinion_douyin";
 const PLATFORM = "douyin";
+const PLATFORM_LABEL = "抖音";
 
 export default function OpinionDouyin() {
   const [rawText, setRawText] = useState("");
@@ -11,26 +13,62 @@ export default function OpinionDouyin() {
   const [showCompare, setShowCompare] = useState(false);
   const [compareResult, setCompareResult] = useState<string | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);
+  const [otherCache, setOtherCache] = useState<{ bilibili: string | null; wechat: string | null }>({ bilibili: null, wechat: null });
 
-  // 从 localStorage 恢复
+  // 从后端数据库恢复（优先），无则回退 localStorage（兼容旧数据）
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) setRawText(saved);
-    } catch {}
+    let mounted = true;
+    const loadFromServer = async () => {
+      try {
+        const r = await fetch(`/api/opinion/entries/${PLATFORM}`);
+        const d = await r.json();
+        if (mounted && d?.raw_text) {
+          setRawText(d.raw_text);
+          localStorage.setItem(STORAGE_KEY, d.raw_text);
+          return;
+        }
+      } catch {}
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (mounted && saved) setRawText(saved);
+      } catch {}
+    };
+    loadFromServer();
+
+    // 读取其他平台文本（服务器优先，localStorage 回退）
+    const loadOthers = async () => {
+      const others: { bilibili: string | null; wechat: string | null } = { bilibili: null, wechat: null };
+      try {
+        const [rb, rw] = await Promise.all([
+          fetch("/api/opinion/entries/bilibili").then((r) => r.json()),
+          fetch("/api/opinion/entries/wechat").then((r) => r.json()),
+        ]);
+        others.bilibili = rb?.raw_text || null;
+        others.wechat = rw?.raw_text || null;
+      } catch {}
+      if (mounted && !others.bilibili) {
+        try { others.bilibili = localStorage.getItem("opinion_bilibili"); } catch {}
+      }
+      if (mounted && !others.wechat) {
+        try { others.wechat = localStorage.getItem("opinion_wechat"); } catch {}
+      }
+      if (mounted) setOtherCache(others);
+    };
+    loadOthers();
+    return () => { mounted = false; };
   }, []);
 
-  // 其他平台缓存状态
-  const otherCache: { wechat: string | null; bilibili: string | null } = (() => {
+  // 保存文本到后端 + localStorage 双写
+  const persistText = async (text: string) => {
+    try { localStorage.setItem(STORAGE_KEY, text); } catch {}
     try {
-      return {
-        wechat: localStorage.getItem("opinion_wechat"),
-        bilibili: localStorage.getItem("opinion_bilibili"),
-      };
-    } catch {
-      return { wechat: null, bilibili: null };
-    }
-  })();
+      await fetch("/api/opinion/entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ platform: PLATFORM, raw_text: text }),
+      });
+    } catch {}
+  };
 
   const handleAnalyze = async () => {
     if (!rawText.trim()) return;
@@ -38,45 +76,76 @@ export default function OpinionDouyin() {
     setError("");
     setResult(null);
     try {
-      // 同时保存到 localStorage
-      localStorage.setItem(STORAGE_KEY, rawText);
+      await persistText(rawText);
       const r = await fetch("/api/opinion/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ platform: PLATFORM, raw_text: rawText }),
       });
       const d = await r.json();
-      setResult(d.result || "⚠️ 无返回结果");
+      const res = d.result || "⚠️ 无返回结果";
+      setResult(res);
+      // 自动保存分析结果到历史记录
+      if (d.result) {
+        try {
+          await fetch("/api/analysis-records", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              analysis_type: "opinion",
+              platform: PLATFORM,
+              title: `${PLATFORM_LABEL}观点分析 - ${new Date().toISOString().slice(0, 10)}`,
+              input_summary: rawText.slice(0, 500),
+              result: d.result,
+            }),
+          });
+        } catch {}
+      }
     } catch {
       setError("❌ 请求失败，请检查网络或后端服务");
     }
     setLoading(false);
   };
 
-  const openCompare = () => {
-    // 先把当前输入保存
-    localStorage.setItem(STORAGE_KEY, rawText);
+  const openCompare = async () => {
     setShowCompare(true);
     setCompareResult(null);
     setCompareLoading(true);
+    await persistText(rawText);
 
+    const bilibiliText2 = otherCache.bilibili || "";
+    const wechatText = otherCache.wechat || "";
     const douyinText = rawText;
-    const wechatText = localStorage.getItem("opinion_wechat") || "";
-    const bilibiliText = localStorage.getItem("opinion_bilibili") || "";
 
-    fetch("/api/opinion/compare", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ douyin_text: douyinText, wechat_text: wechatText, bilibili_text: bilibiliText }),
-    })
-      .then((r) => r.json())
-      .then((d) => {
-        setCompareResult(d.result || "⚠️ 无返回结果");
-      })
-      .catch(() => {
-        setCompareResult("❌ 对比分析请求失败");
-      })
-      .finally(() => setCompareLoading(false));
+    try {
+      const r = await fetch("/api/opinion/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ douyin_text: douyinText, wechat_text: wechatText, bilibili_text: bilibiliText2 }),
+      });
+      const d = await r.json();
+      const res = d.result || "⚠️ 无返回结果";
+      setCompareResult(res);
+      // 对比结果也自动保存
+      if (d.result) {
+        try {
+          await fetch("/api/analysis-records", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              analysis_type: "compare",
+              platform: PLATFORM,
+              title: `三平台对比分析 - ${new Date().toISOString().slice(0, 10)}`,
+              input_summary: `抖音${douyinText.length}字 / 公众号${wechatText.length}字 / B站${bilibiliText2.length}字`,
+              result: d.result,
+            }),
+          });
+        } catch {}
+      }
+    } catch {
+      setCompareResult("❌ 对比分析请求失败");
+    }
+    setCompareLoading(false);
   };
 
   const cacheStatus = (text: string | null) => {
@@ -97,7 +166,7 @@ export default function OpinionDouyin() {
       {/* 输入区 */}
       <div className="review-form" style={{ marginBottom: 20 }}>
         <p style={{ fontSize: 13, color: "var(--text-dim)", marginBottom: 8 }}>
-          打开抖音创作者主页，复制创作者的内容/视频标题/分享链接粘贴到此处
+          打开抖音财经博主主页，复制视频标题和简介粘贴到此处
         </p>
         <textarea
           style={{
@@ -113,10 +182,10 @@ export default function OpinionDouyin() {
             resize: "vertical",
           }}
           placeholder={
-            "示例：粘贴抖音财经创作者的内容\n" +
-            "创作者：XXX\n" +
-            "视频1：A股下周走势分析...\n" +
-            "视频2：这个板块要起飞..."
+            "示例：粘贴抖音博主视频标题和简介\n" +
+            "博主：XXX\n" +
+            "视频1：A股下周看好什么板块...\n" +
+            "视频2：大盘调整到位了吗..."
           }
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
@@ -182,7 +251,7 @@ export default function OpinionDouyin() {
         >
           <div style={{ fontSize: 32, marginBottom: 12 }}>🎵</div>
           <div style={{ fontSize: 14, color: "var(--text-dim)" }}>
-            把抖音财经创作者的内容粘贴到上方文本框，点「AI分析」即可生成观点分析报告
+            把抖音财经博主的视频标题粘贴到上方文本框，点「AI分析」即可生成观点分析报告
           </div>
         </div>
       )}
@@ -193,23 +262,29 @@ export default function OpinionDouyin() {
         style={{ cursor: "default", fontSize: 13, lineHeight: 2, marginBottom: 20 }}
       >
         <div style={{ fontWeight: 600, marginBottom: 6, color: "var(--text-secondary)" }}>
-          📦 三平台缓存状态
+          📦 三平台缓存状态（已存服务器，换设备不丢）
         </div>
         <div>
           <span style={{ color: "var(--text-dim)", marginRight: 8 }}>🎵 抖音:</span>
           <span style={{ color: "var(--success)" }}>✅ 当前页面</span>
         </div>
         <div>
-          <span style={{ color: "var(--text-dim)", marginRight: 8 }}>📱 公众号:</span>
-          {cacheStatus(otherCache.wechat)}
-        </div>
-        <div>
           <span style={{ color: "var(--text-dim)", marginRight: 8 }}>📺 B站:</span>
           {cacheStatus(otherCache.bilibili)}
         </div>
-        <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>
-          💡 先分别在三页中粘贴内容并点击「AI分析」缓存数据，再点击「三平台对比分析」即可跨平台对比
+        <div>
+          <span style={{ color: "var(--text-dim)", marginRight: 8 }}>📱 公众号:</span>
+          {cacheStatus(otherCache.wechat)}
         </div>
+        <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>
+          💡 先分别在三页中粘贴内容并点击「AI分析」保存数据，再点击「三平台对比分析」即可跨平台对比
+        </div>
+      </div>
+
+      {/* 历史分析记录 */}
+      <div style={{ marginTop: 4 }}>
+        <div className="section-title">📜 历史分析记录</div>
+        <AnalysisHistory platform={PLATFORM} limit={10} />
       </div>
 
       {/* 对比分析弹窗 */}
